@@ -5,11 +5,17 @@ import { startPlayback } from '../../src/ui/usePlayback';
 type PlaybackFrame = (ts: number) => void;
 
 let queuedFrames: PlaybackFrame[] = [];
+let cancelledIds: number[] = [];
+let nextFrameId = 0;
 
 function captureFrames(): void {
   vi.stubGlobal('requestAnimationFrame', (callback: PlaybackFrame) => {
+    nextFrameId++;
     queuedFrames.push(callback);
-    return queuedFrames.length;
+    return nextFrameId; // distinct ids, like the real API
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    cancelledIds.push(id);
   });
 }
 
@@ -30,6 +36,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   queuedFrames = [];
+  cancelledIds = [];
+  nextFrameId = 0;
   setDocumentHidden(false);
 });
 
@@ -98,6 +106,7 @@ test('stops scheduling once the final column is revealed', () => {
   expect(steps).toEqual([[0, 0], [1, 1], [2, 2]]);
   expect(queuedFrames.length).toBe(0); // playback is done; nothing left scheduled
   stop();
+  expect(cancelledIds).toEqual([]); // nothing pending → cleanup cancels no frame
 });
 
 test('returning from hidden resets the clock so no catch-up burst fires', () => {
@@ -122,13 +131,14 @@ test('returning from hidden resets the clock so no catch-up burst fires', () => 
   stop();
 });
 
-test('cleanup removes the visibility listener', () => {
+test('cleanup cancels the pending frame and removes the visibility listener', () => {
   captureFrames();
   const removeSpy = vi.spyOn(document, 'removeEventListener');
   const stop = startPlayback(8, () => undefined);
 
-  drive(0); // baseline only; playback still pending
+  drive(0); // baseline only; the rescheduled frame (id 2) is still queued
   stop();
 
   expect(removeSpy).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+  expect(cancelledIds).toEqual([2]); // the queued frame is dropped, not orphaned
 });

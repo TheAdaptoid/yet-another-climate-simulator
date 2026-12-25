@@ -4,7 +4,10 @@ export const waterRgb: Rgb = [255, 255, 255]; // water: pure white
 const dryRgb: Rgb = [210, 59, 50]; // red — dry end of ramp
 const wetRgb: Rgb = [36, 85, 214]; // blue — wet end of ramp
 
-export function landColor(rain: number, maxLandRain: number): [number, number, number] {
+export function landColor(
+  rain: number,
+  maxLandRain: number,
+): [number, number, number] {
   const t = maxLandRain === 0 ? 0 : rain / maxLandRain; // zero-rain fallback: dry red
   const [dryR, dryG, dryB] = dryRgb;
   const [wetR, wetG, wetB] = wetRgb;
@@ -16,7 +19,10 @@ export function landColor(rain: number, maxLandRain: number): [number, number, n
 }
 
 /** Dry frame: water pure white, every land cell at the ramp's dry end. */
-export function paintDryBuffer(heights: Uint8Array, seaLevel: number): Uint8ClampedArray {
+export function paintDryBuffer(
+  heights: Uint8Array,
+  seaLevel: number,
+): Uint8ClampedArray<ArrayBuffer> {
   const pixels = new Uint8ClampedArray(heights.length * 4); // RGBA, row-major
   for (let i = 0; i < heights.length; i++) {
     if ((heights[i] ?? 0) <= seaLevel) {
@@ -34,7 +40,7 @@ export function paintRevealedBuffer(
   rain: Int32Array,
   seaLevel: number,
   maxLandRain: number,
-): Uint8ClampedArray {
+): Uint8ClampedArray<ArrayBuffer> {
   const pixels = new Uint8ClampedArray(heights.length * 4); // RGBA, row-major
   for (let i = 0; i < heights.length; i++) {
     if ((heights[i] ?? 0) <= seaLevel) {

@@ -1,7 +1,7 @@
 # Climate Simulator — Design
 
 Date: 2026-12-24
-Status: draft, pending builder review and human approval.
+Status: builder review complete (GPT-6.2 Sol); pending human approval.
 
 ## Intent and why
 
@@ -97,18 +97,20 @@ prevS = s                            # altitude always tracks the surface; desce
 **Modes share one computed result** — identical numbers either way:
 
 - **Instant:** compute the full sweep, paint the whole map once.
-- **Real-time:** playback of the identical computation. Each ~10 ms tick reveals the next column strip (rainfall painting live) with a cosmetic cloud-marker strip at the current column; ends sitting on the finished map; a Replay button restarts playback. Parameter changes recompute immediately and, in real-time mode, restart playback from the left (my call).
+- **Real-time:** playback of the identical computation. The full geography is painted before playback begins — ocean white, land at the dry end of the ramp — so viewers see coastlines and ranges ahead of the storm (my call, resolving reviewer question 2). Each ~10 ms tick advances one column: rainfall colors update live on that strip with a cosmetic cloud-marker at the current column; it ends sitting on the finished map. Replay restores the pre-playback dry state and restarts from the left. Parameter changes recompute immediately and, in real-time mode, restart playback (my call).
 - Interval mechanics (setInterval vs rAF accumulator) are the builder's choice; correctness is unaffected either way.
 
 ## Noise generation
 
 A seeded PRNG chain derived from the user's seed drives both the terrain noise field **and** the hidden internal settings (octave scales, amplitudes, etc.). All such settings are randomized behind the scenes but reproducible per seed: same seed ⇒ identical map (agreed proposal — this is what makes the seed field meaningful). Value noise with a few octaves, normalized to [0,1], rounded × 100.
 
+**Size-and-seed semantics (my call, resolving reviewer question 1):** noise is sampled in normalized coordinates across the map extent, so the same seed yields the same geographic composition at any size — the size control changes resolution/detail of that world view, not how much world it covers. The alternative (fixed per-cell scale, where bigger maps reveal more terrain) was rejected because geography's shape would then shift with size and reproducibility would become confusingly size-dependent.
+
 ## Decisions ledger
 
 **Theirs (as decided in conversation):** uncapped moisture; integer heights 0–100; one-moisture-per-meter climbing; default 1024×1024 configurable map size; rule-4 threshold = quarter of width with the multiplier applying to both loss types; dump rate configurable 1–5×, default 2×; Instant + Real-time modes with ~10 ms steps; regenerate button plus seed field with hidden randomized settings; white water and blue-wet→red-dry normalized land heat map.
 
-**Mine (proposed during conversation — checkable):** seed-derived determinism for hidden noise params; surface clamped to sea level over water so storms fly flat over oceans; descents free with always-tracking altitude (offset cosmetic); storm starts at moisture 0 arriving from a sea-level reference; loss clamped to available moisture with partial delivery; integer-only dump rates; square map via one control capped at 2048; Replay button and restart-on-change behavior; hand-rolled noise instead of a library.
+**Mine (proposed during conversation — checkable):** seed-derived determinism for hidden noise params; surface clamped to sea level over water so storms fly flat over oceans; descents free with always-tracking altitude (offset cosmetic); storm starts at moisture 0 arriving from a sea-level reference; loss clamped to available moisture with partial delivery; integer-only dump rates; square map via one control capped at 2048; Replay button and restart-on-change behavior; hand-rolled noise instead of a library; normalized noise sampling so the same seed gives the same geographic composition at any size (reviewer question 1); full terrain visible before real-time playback with rainfall painting progressively over it (reviewer question 2).
 
 ## Left to the builder
 

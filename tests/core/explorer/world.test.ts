@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  climateModelVersion,
-  createWorldRunner,
-  normalizeWorldSettings,
-  worldKey,
-} from '../../../src/core/explorer/world';
 import type {
   BaseTerrain,
   BiomeFields,
   ClimateFields,
   DrainageFields,
-  ExplorerWorld,
   WaterBalanceFields,
   WorldStages,
+} from '../../../src/core/explorer/world';
+import {
+  climateModelVersion,
+  createWorldRunner,
+  normalizeWorldSettings,
+  worldKey,
 } from '../../../src/core/explorer/world';
 
 function settings() {
@@ -27,89 +26,101 @@ function settings() {
   } as const;
 }
 
-function expectSettingsError(run: () => unknown): void {
-  expect(run).toThrow(RangeError);
+function makeFields() {
+  const count = 64 * 64;
+  const base: BaseTerrain = {
+    elevation: new Float32Array(count).fill(25),
+    seaMask: new Uint8Array(count).fill(1),
+  };
+  const relief: BaseTerrain = {
+    elevation: new Float32Array(count).fill(50),
+    seaMask: new Uint8Array(count).fill(0),
+  };
+  const preDrainage: DrainageFields = {
+    downstream: new Int32Array(count).fill(-1),
+    order: new Uint32Array(count),
+    catchment: new Uint32Array(count).fill(1),
+    poolDepth: new Float32Array(count),
+    slope: new Float32Array(count),
+    basinId: new Int32Array(count).fill(-1),
+  };
+  const finalDrainage: DrainageFields = {
+    ...preDrainage,
+    downstream: new Int32Array(count).fill(0),
+  };
+  const temperature: ClimateFields['temperature'] = [
+    new Float32Array(count).fill(20),
+    new Float32Array(count).fill(10),
+  ];
+  const rain: ClimateFields['rain'] = [
+    new Float32Array(count),
+    new Float32Array(count),
+  ];
+  rain[0].set([1, 2, 40, 0]);
+  rain[1].set([2, 3, 60, 0]);
+  const climate: ClimateFields = { temperature, rain };
+  const waterMask = new Uint8Array(count);
+  waterMask.set([0, 0, 2, 1]);
+  const water: WaterBalanceFields = {
+    waterMask,
+    soilWetness: new Float32Array(count),
+    wetland: new Uint8Array(count),
+  };
+  const biomes: BiomeFields = { biomeIds: new Uint8Array(count).fill(7) };
+  return { base, relief, preDrainage, finalDrainage, climate, water, biomes };
 }
 
-function makeStages(log: string[], output: ExplorerWorld): WorldStages {
-  const base: BaseTerrain = {
-    elevation: new Float32Array([10, 40]),
-    seaMask: new Uint8Array([1, 0]),
-  };
-  const preDrainage: DrainageFields = { flow: new Float32Array([1, 2]) };
-  const relief: BaseTerrain = {
-    elevation: new Float32Array([12, 38]),
-    seaMask: new Uint8Array([1, 0]),
-  };
-  const finalDrainage: DrainageFields = { flow: new Float32Array([3, 4]) };
-  const climate: ClimateFields = {
-    temperature: [
-      new Float32Array([20, 15]),
-      new Float32Array([10, 5]),
-    ],
-    rain: [
-      new Float32Array([0, 4]),
-      new Float32Array([0, 6]),
-    ],
-    maximumLandRain: 10,
-  };
-  const water: WaterBalanceFields = {
-    waterMask: new Uint8Array([1, 2]),
-    soilMoisture: new Float32Array([0, 3]),
-  };
-  const biomes: BiomeFields = { biomeIds: new Uint8Array([0, 7]) };
+function makeStages(
+  log: string[],
+  fields: ReturnType<typeof makeFields>,
+): WorldStages {
   return {
     buildBase(settingsValue, checkpoint) {
       log.push('base');
       expect(settingsValue.seed).toBe(42);
       checkpoint();
-      return base;
+      return fields.base;
     },
     analyzeDrainage(terrain, settingsValue, checkpoint) {
-      log.push(terrain === base ? 'pre-drainage' : 'final-drainage');
+      log.push(terrain === fields.base ? 'pre-drainage' : 'final-drainage');
       expect(settingsValue.seaLevel).toBe(30);
       checkpoint();
-      return terrain === base ? preDrainage : finalDrainage;
+      return terrain === fields.base
+        ? fields.preDrainage
+        : fields.finalDrainage;
     },
     erode(terrain, drainage, settingsValue, checkpoint) {
       log.push('erosion');
-      expect(terrain).toBe(base);
-      expect(drainage).toBe(preDrainage);
+      expect(terrain).toBe(fields.base);
+      expect(drainage).toBe(fields.preDrainage);
       expect(settingsValue.passes).toBe(5);
       checkpoint();
-      return relief;
+      return fields.relief;
     },
     modelClimate(terrain, settingsValue, checkpoint) {
       log.push('climate');
-      expect(terrain).toBe(relief);
+      expect(terrain).toBe(fields.relief);
       expect(settingsValue.dumpRate).toBe(2);
       checkpoint();
-      return climate;
+      return fields.climate;
     },
-    balanceWater(terrain, drainage, climateValue, settingsValue, checkpoint) {
+    balanceWater(terrain, drainage, climate, settingsValue, checkpoint) {
       log.push('water');
-      expect(terrain).toBe(relief);
-      expect(drainage).toBe(finalDrainage);
-      expect(climateValue).toBe(climate);
+      expect(terrain).toBe(fields.relief);
+      expect(drainage).toBe(fields.finalDrainage);
+      expect(climate.temperature).toBe(fields.climate.temperature);
       expect(settingsValue.width).toBe(64);
       checkpoint();
-      return water;
+      return fields.water;
     },
-    classifyBiomes(terrain, climateValue, waterValue, checkpoint) {
+    classifyBiomes(terrain, climate, water, settingsValue, checkpoint) {
       log.push('biomes');
-      expect(terrain).toBe(relief);
-      expect(climateValue).toBe(climate);
-      expect(waterValue).toBe(water);
+      expect(terrain).toBe(fields.relief);
+      expect(climate.temperature).toBe(fields.climate.temperature);
+      expect(water).toBe(fields.water);
+      expect(settingsValue.passes).toBe(5);
       checkpoint();
-      return biomes;
-    },
-    assemble(terrain, climateValue, waterValue, biomeValue) {
-      log.push('assemble');
-      expect(terrain).toBe(relief);
-      expect(climateValue).toBe(climate);
-      expect(waterValue).toBe(water);
-      expect(biomeValue).toBe(biomes);
-      return output;
+      return fields.biomes;
     },
   };
 }
@@ -117,67 +128,64 @@ function makeStages(log: string[], output: ExplorerWorld): WorldStages {
 describe('normalizeWorldSettings', () => {
   it('accepts approved production square sizes and preserves settings', () => {
     for (const size of [64, 128, 256, 512, 1024, 2048]) {
-      const normalized = normalizeWorldSettings({
-        ...settings(),
-        width: size,
-        height: size,
-      });
-      expect(normalized).toEqual({ ...settings(), width: size, height: size });
+      expect(
+        normalizeWorldSettings({ ...settings(), width: size, height: size }),
+      ).toEqual({ ...settings(), width: size, height: size });
     }
   });
 
-  it('rejects non-approved or non-square production sizes', () => {
-    expectSettingsError(() =>
+  it('rejects sizes outside the approved square sizes', () => {
+    expect(() =>
       normalizeWorldSettings({ ...settings(), width: 100, height: 100 }),
-    );
-    expectSettingsError(() =>
+    ).toThrow(RangeError);
+    expect(() =>
       normalizeWorldSettings({ ...settings(), height: 128 }),
-    );
-    expectSettingsError(() =>
+    ).toThrow(RangeError);
+    expect(() =>
       normalizeWorldSettings({ ...settings(), width: 32, height: 32 }),
-    );
-    expectSettingsError(() =>
+    ).toThrow(RangeError);
+    expect(() =>
       normalizeWorldSettings({ ...settings(), width: 64.5, height: 64.5 }),
-    );
+    ).toThrow(RangeError);
   });
 
   it('rejects invalid seed, sea level, dump rate, and pass count', () => {
-    expectSettingsError(() =>
-      normalizeWorldSettings({ ...settings(), seed: 0 }),
+    expect(() => normalizeWorldSettings({ ...settings(), seed: 0 })).toThrow(
+      RangeError,
     );
-    expectSettingsError(() =>
+    expect(() =>
       normalizeWorldSettings({ ...settings(), seed: 4_294_967_296 }),
+    ).toThrow(RangeError);
+    expect(() => normalizeWorldSettings({ ...settings(), seed: 1.5 })).toThrow(
+      RangeError,
     );
-    expectSettingsError(() =>
-      normalizeWorldSettings({ ...settings(), seed: 1.5 }),
-    );
-    expectSettingsError(() =>
+    expect(() =>
       normalizeWorldSettings({ ...settings(), seaLevel: -1 }),
-    );
-    expectSettingsError(() =>
+    ).toThrow(RangeError);
+    expect(() =>
       normalizeWorldSettings({ ...settings(), seaLevel: 101 }),
-    );
-    expectSettingsError(() =>
+    ).toThrow(RangeError);
+    expect(() =>
       normalizeWorldSettings({ ...settings(), seaLevel: 30.5 }),
-    );
-    expectSettingsError(() =>
+    ).toThrow(RangeError);
+    expect(() =>
       normalizeWorldSettings({ ...settings(), dumpRate: 0 }),
-    );
-    expectSettingsError(() =>
+    ).toThrow(RangeError);
+    expect(() =>
       normalizeWorldSettings({ ...settings(), dumpRate: 6 }),
-    );
-    expectSettingsError(() =>
+    ).toThrow(RangeError);
+    expect(() =>
       normalizeWorldSettings({ ...settings(), dumpRate: 2.5 }),
+    ).toThrow(RangeError);
+    expect(() => normalizeWorldSettings({ ...settings(), passes: 0 })).toThrow(
+      RangeError,
     );
-    expectSettingsError(() =>
-      normalizeWorldSettings({ ...settings(), passes: 0 }),
+    expect(() => normalizeWorldSettings({ ...settings(), passes: 11 })).toThrow(
+      RangeError,
     );
-    expectSettingsError(() =>
-      normalizeWorldSettings({ ...settings(), passes: 11 }),
-    );
-    expectSettingsError(() =>
+    expect(() =>
       normalizeWorldSettings({ ...settings(), passes: 1.5 }),
-    );
+    ).toThrow(RangeError);
   });
 });
 
@@ -202,26 +210,10 @@ describe('worldKey', () => {
 });
 
 describe('createWorldRunner', () => {
-  it('composes stages in order and returns the exact renderer-ready fields', () => {
+  it('composes stages and calculates visible-land maximum combined rainfall', () => {
     const log: string[] = [];
-    const expected: ExplorerWorld = {
-      width: 64,
-      height: 64,
-      elevation: new Float32Array([12, 38]),
-      temperature: [
-        new Float32Array([20, 15]),
-        new Float32Array([10, 5]),
-      ],
-      rain: [
-        new Float32Array([0, 4]),
-        new Float32Array([0, 6]),
-      ],
-      waterMask: new Uint8Array([1, 2]),
-      biomeIds: new Uint8Array([0, 7]),
-      maximumLandRain: 10,
-      passes: 5,
-    };
-    const runner = createWorldRunner(makeStages(log, expected));
+    const fields = makeFields();
+    const runner = createWorldRunner(makeStages(log, fields));
 
     const actual = runner(settings(), () => undefined);
 
@@ -233,39 +225,70 @@ describe('createWorldRunner', () => {
       'climate',
       'water',
       'biomes',
-      'assemble',
     ]);
-    expect(actual).toBe(expected);
-    expect(actual.elevation).toBe(expected.elevation);
-    expect(actual.temperature).toBe(expected.temperature);
-    expect(actual.rain).toBe(expected.rain);
-    expect(actual.waterMask).toBe(expected.waterMask);
-    expect(actual.biomeIds).toBe(expected.biomeIds);
-    expect(actual.maximumLandRain).toBe(10);
+    expect(actual.elevation.slice(0, 4)).toEqual(
+      new Float32Array([50, 50, 50, 50]),
+    );
+    expect(actual.temperature[0].slice(0, 4)).toEqual(
+      new Float32Array([20, 20, 20, 20]),
+    );
+    expect(actual.rain[0].slice(0, 4)).toEqual(new Float32Array([1, 2, 40, 0]));
+    expect(actual.rain[1].slice(0, 4)).toEqual(new Float32Array([2, 3, 60, 0]));
+    expect(actual.waterMask.slice(0, 4)).toEqual(new Uint8Array([0, 0, 2, 1]));
+    expect(actual.biomeIds.slice(0, 4)).toEqual(new Uint8Array([7, 7, 7, 7]));
+    expect(actual.maximumLandRain).toBe(5);
     expect(actual.passes).toBe(5);
+    expect(actual.width).toBe(64);
+    expect(actual.height).toBe(64);
+  });
+
+  it('returns zero visible-land rainfall maximum when every cell is water', () => {
+    const fields = makeFields();
+    fields.water.waterMask.fill(1);
+    const actual = createWorldRunner(makeStages([], fields))(
+      settings(),
+      () => undefined,
+    );
+    expect(actual.maximumLandRain).toBe(0);
+  });
+
+  it('rejects rainfall fields that do not align with the final water mask', () => {
+    const fields = makeFields();
+    const shorterWarmRain: ClimateFields = {
+      ...fields.climate,
+      rain: [new Float32Array(1), fields.climate.rain[1]],
+    };
+    const shorterCoolRain: ClimateFields = {
+      ...fields.climate,
+      rain: [fields.climate.rain[0], new Float32Array(1)],
+    };
+    const stages = makeStages([], fields);
+
+    expect(() =>
+      createWorldRunner({ ...stages, modelClimate: () => shorterWarmRain })(
+        settings(),
+        () => undefined,
+      ),
+    ).toThrow(RangeError);
+    expect(() =>
+      createWorldRunner({ ...stages, modelClimate: () => shorterCoolRain })(
+        settings(),
+        () => undefined,
+      ),
+    ).toThrow(RangeError);
   });
 
   it('checks cancellation between stages and stops before the next collaborator', () => {
     const log: string[] = [];
-    const expected: ExplorerWorld = {
-      width: 64,
-      height: 64,
-      elevation: new Float32Array(0),
-      temperature: [new Float32Array(0), new Float32Array(0)],
-      rain: [new Float32Array(0), new Float32Array(0)],
-      waterMask: new Uint8Array(0),
-      biomeIds: new Uint8Array(0),
-      maximumLandRain: 0,
-      passes: 5,
-    };
-    const runner = createWorldRunner(makeStages(log, expected));
+    const fields = makeFields();
+    const runner = createWorldRunner(makeStages(log, fields));
     let checks = 0;
-    const checkpoint = () => {
+    function checkpoint(): void {
       checks += 1;
       if (checks === 4) {
         throw new Error('cancelled');
       }
-    };
+    }
 
     expect(() => runner(settings(), checkpoint)).toThrow('cancelled');
     expect(log).toEqual(['base', 'pre-drainage']);

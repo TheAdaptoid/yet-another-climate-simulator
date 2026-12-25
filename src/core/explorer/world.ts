@@ -19,25 +19,30 @@ export type BaseTerrain = {
 };
 
 export type DrainageFields = {
-  readonly flow: Float32Array;
+  readonly downstream: Int32Array;
+  readonly order: Uint32Array;
+  readonly catchment: Uint32Array;
+  readonly poolDepth: Float32Array;
+  readonly slope: Float32Array;
+  readonly basinId: Int32Array;
 };
 
 export type ClimateFields = {
+  /** Seasonal mean air temperature in degrees Celsius. */
   readonly temperature: SeasonPair<Float32Array>;
+  /** Seasonal delivered rainfall in model water units, not millimetres. */
   readonly rain: SeasonPair<Float32Array>;
-  readonly maximumLandRain: number;
 };
 
 export type FinalRainfall = ClimateFields['rain'];
 
 export type WaterBalanceFields = {
   readonly waterMask: Uint8Array;
-  readonly soilMoisture: Float32Array;
+  readonly soilWetness: Float32Array;
+  readonly wetland: Uint8Array;
 };
 
-export type BiomeFields = {
-  readonly biomeIds: Uint8Array;
-};
+export type BiomeFields = { readonly biomeIds: Uint8Array };
 
 export type ExplorerWorld = {
   readonly width: number;
@@ -83,22 +88,14 @@ export type WorldStages = {
     terrain: BaseTerrain,
     climate: ClimateFields,
     water: WaterBalanceFields,
+    settings: WorldSettings,
     checkpoint: Checkpoint,
   ) => BiomeFields;
-  readonly assemble: (
-    terrain: BaseTerrain,
-    climate: ClimateFields,
-    water: WaterBalanceFields,
-    biomes: BiomeFields,
-    settings: WorldSettings,
-  ) => ExplorerWorld;
 };
 
 const productionMapSizes = [64, 128, 256, 512, 1024, 2048] as const;
 
-export function normalizeWorldSettings(
-  settings: WorldSettings,
-): WorldSettings {
+export function normalizeWorldSettings(settings: WorldSettings): WorldSettings {
   if (
     !Number.isInteger(settings.width) ||
     !productionMapSizes.some((size) => size === settings.width) ||
@@ -158,6 +155,27 @@ export function worldKey(settings: WorldSettings): string {
   ]);
 }
 
+function maximumVisibleLandRain(
+  rain: FinalRainfall,
+  waterMask: Uint8Array,
+): number {
+  if (
+    rain[0].length !== waterMask.length ||
+    rain[1].length !== waterMask.length
+  ) {
+    throw new RangeError('Seasonal rainfall and water mask sizes must match.');
+  }
+
+  let maximum = 0;
+  for (let index = 0; index < waterMask.length; index += 1) {
+    if (waterMask[index] === 0) {
+      const total = Number(rain[0][index]) + Number(rain[1][index]);
+      maximum = Math.max(maximum, total);
+    }
+  }
+  return maximum;
+}
+
 export function createWorldRunner(
   stages: WorldStages,
 ): (settings: WorldSettings, checkpoint: Checkpoint) => ExplorerWorld {
@@ -199,9 +217,20 @@ export function createWorldRunner(
       relief,
       climate,
       water,
+      normalized,
       checkpoint,
     );
     checkpoint();
-    return stages.assemble(relief, climate, water, biomes, normalized);
+    return {
+      width: normalized.width,
+      height: normalized.height,
+      elevation: relief.elevation,
+      temperature: climate.temperature,
+      rain: climate.rain,
+      waterMask: water.waterMask,
+      biomeIds: biomes.biomeIds,
+      maximumLandRain: maximumVisibleLandRain(climate.rain, water.waterMask),
+      passes: normalized.passes,
+    };
   };
 }

@@ -1,14 +1,31 @@
 import { expect, test } from 'vitest';
 
-import {
-  evaluateBoundaryEffect,
-  generatePlateTerrain,
-} from '../../../src/core/world/plates';
+import { generatePlateTerrain } from '../../../src/core/world/plates';
+import type { PlateDefinition } from '../../../src/core/world/plateTerrainInternals';
+import { generatePlateTerrainFromLayout } from '../../../src/core/world/plateTerrainInternals';
 
-function wrappedDelta(fromX: number, toX: number): number {
-  const width = 64;
-  const raw = toX - fromX;
-  return ((((raw + width / 2) % width) + width) % width) - width / 2;
+function wrappedDeltaFor(
+  width: number,
+): (fromX: number, toX: number) => number {
+  return (fromX, toX) => {
+    const raw = toX - fromX;
+    return ((((raw + width / 2) % width) + width) % width) - width / 2;
+  };
+}
+
+const wrappedDelta = wrappedDeltaFor(64);
+
+function controlledTerrain(
+  plates: readonly [PlateDefinition, PlateDefinition, ...PlateDefinition[]],
+  size = { width: 64, height: 32 },
+  detailForCell: (index: number) => number = () => 0,
+) {
+  return generatePlateTerrainFromLayout({
+    size,
+    plates,
+    wrappedDelta: wrappedDeltaFor(size.width),
+    detailForCell,
+  });
 }
 
 function largestComponent(
@@ -111,101 +128,111 @@ test('a one-column grid remains finite and correctly sized', () => {
   expect(terrain.elevation.every(Number.isFinite)).toBe(true);
 });
 
-test('uses the wrapped delta for cells across the longitude seam', () => {
-  let seamCalls = 0;
-  const terrain = generatePlateTerrain({
-    size: { width: 64, height: 32 },
-    seed: 29,
-    wrappedDelta: (fromX, toX) => {
-      if (Math.abs(toX - fromX) > 32) {
-        seamCalls++;
-      }
-      return wrappedDelta(fromX, toX);
-    },
-  });
+test('seam-shifted boundary outputs match translated interior probes with fixed detail', () => {
+  const seamPlates: readonly [PlateDefinition, PlateDefinition] = [
+    { x: 56, y: 16, crust: 'continental', velocity: { x: 1, y: 0 } },
+    { x: 8, y: 16, crust: 'continental', velocity: { x: -1, y: 0 } },
+  ];
+  const interiorPlates: readonly [PlateDefinition, PlateDefinition] = [
+    { x: 24, y: 16, crust: 'continental', velocity: { x: 1, y: 0 } },
+    { x: 40, y: 16, crust: 'continental', velocity: { x: -1, y: 0 } },
+  ];
+  const seamTerrain = controlledTerrain(seamPlates);
+  const interiorTerrain = controlledTerrain(interiorPlates);
 
-  expect(seamCalls).toBeGreaterThan(0);
-  expect(terrain.elevation.every(Number.isFinite)).toBe(true);
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 64; x++) {
+      const translatedX = (x + 32) % 64;
+      expect(seamTerrain.elevation[y * 64 + x]).toBe(
+        interiorTerrain.elevation[y * 64 + translatedX],
+      );
+      expect(seamTerrain.plateId[y * 64 + x]).toBe(
+        interiorTerrain.plateId[y * 64 + translatedX],
+      );
+    }
+  }
 });
 
 test('produces connected broad collision and rift relief', () => {
-  const { elevation } = generatePlateTerrain({
-    size: { width: 64, height: 32 },
-    seed: 17,
-    wrappedDelta,
-  });
+  function pair(
+    velocityA: { x: number; y: number },
+    velocityB: { x: number; y: number },
+  ): readonly [PlateDefinition, PlateDefinition] {
+    return [
+      { x: 16, y: 16, crust: 'continental', velocity: velocityA },
+      { x: 48, y: 16, crust: 'continental', velocity: velocityB },
+    ];
+  }
+  const collision = controlledTerrain(pair({ x: -1, y: 0 }, { x: 1, y: 0 }));
+  const rift = controlledTerrain(pair({ x: 1, y: 0 }, { x: -1, y: 0 }));
+  const transform = controlledTerrain(pair({ x: 0, y: 1 }, { x: 0, y: -1 }));
+  const center = 16 * 64 + 32;
+  const interior = 16 * 64 + 16;
 
-  expect(largestComponent(elevation, 55, true)).toBeGreaterThanOrEqual(30);
-  expect(largestComponent(elevation, 8, false)).toBeGreaterThanOrEqual(30);
+  expect(
+    largestComponent(collision.elevation, 70, true),
+  ).toBeGreaterThanOrEqual(30);
+  expect(Number(collision.elevation[center])).toBeGreaterThan(
+    Number(collision.elevation[interior]),
+  );
+  expect(Number(rift.elevation[center])).toBeLessThan(
+    Number(rift.elevation[interior]),
+  );
+  expect(largestComponent(rift.elevation, 40, false)).toBeGreaterThanOrEqual(
+    30,
+  );
+  expect(Number(transform.elevation[center])).toBe(
+    Number(transform.elevation[interior]),
+  );
 });
 
-test('analytic boundary fixture distinguishes collision, rift, transform, and subduction side', () => {
-  const normal = { x: 1, y: 0 };
-  const collision = evaluateBoundaryEffect({
-    crustA: 'continental',
-    crustB: 'continental',
-    velocityA: { x: 1, y: 0 },
-    velocityB: { x: -1, y: 0 },
-    normal,
-    distance: 0,
-    radius: 4,
-  });
-  const rift = evaluateBoundaryEffect({
-    crustA: 'continental',
-    crustB: 'continental',
-    velocityA: { x: -1, y: 0 },
-    velocityB: { x: 1, y: 0 },
-    normal,
-    distance: 0,
-    radius: 4,
-  });
-  const oceanRidge = evaluateBoundaryEffect({
-    crustA: 'oceanic',
-    crustB: 'oceanic',
-    velocityA: { x: -1, y: 0 },
-    velocityB: { x: 1, y: 0 },
-    normal,
-    distance: 0,
-    radius: 4,
-  });
-  const transform = evaluateBoundaryEffect({
-    crustA: 'continental',
-    crustB: 'continental',
-    velocityA: { x: 0, y: 1 },
-    velocityB: { x: 0, y: -1 },
-    normal,
-    distance: 0,
-    radius: 4,
-  });
-  const overridingMargin = evaluateBoundaryEffect({
-    crustA: 'continental',
-    crustB: 'oceanic',
-    velocityA: { x: 1, y: 0 },
-    velocityB: { x: -1, y: 0 },
-    normal,
-    distance: 1,
-    radius: 4,
-  });
-  const trenchMargin = evaluateBoundaryEffect({
-    crustA: 'oceanic',
-    crustB: 'continental',
-    velocityA: { x: 1, y: 0 },
-    velocityB: { x: -1, y: 0 },
-    normal,
-    distance: 1,
-    radius: 4,
-  });
+test('divergent oceanic plates raise a connected ridge', () => {
+  const terrain = controlledTerrain([
+    { x: 16, y: 16, crust: 'oceanic', velocity: { x: 1, y: 0 } },
+    { x: 48, y: 16, crust: 'oceanic', velocity: { x: -1, y: 0 } },
+  ]);
 
-  expect(collision.elevationDelta).toBe(32);
-  expect(rift.elevationDelta).toBe(-18);
-  expect(oceanRidge.elevationDelta).toBe(7);
-  expect(transform.elevationDelta).toBe(0);
-  expect(overridingMargin.elevationDelta).toBeGreaterThan(0);
-  expect(overridingMargin.subduction).toBe(true);
-  expect(overridingMargin.oceanwardDx).toBe(1);
-  expect(overridingMargin.oceanwardDy).toBe(0);
-  expect(trenchMargin.elevationDelta).toBeLessThan(0);
-  expect(trenchMargin.subduction).toBe(false);
+  expect(Number(terrain.elevation[16 * 64 + 32])).toBeGreaterThan(18);
+});
+
+test('near-pole mixed boundary emits a raster normal from overriding plate toward trench', () => {
+  const terrain = controlledTerrain(
+    [
+      { x: 20, y: 0, crust: 'continental', velocity: { x: 1, y: 0 } },
+      { x: 44, y: 2, crust: 'oceanic', velocity: { x: -1, y: 0 } },
+    ],
+    { width: 64, height: 64 },
+  );
+  const site = terrain.subductionSites.find(
+    (candidate) => candidate.x === 32 && candidate.y === 0,
+  );
+
+  expect(terrain.plateId[32]).toBe(0);
+  expect(terrain.plateId[36]).toBe(1);
+  expect(Number(terrain.elevation[32])).toBeGreaterThan(46);
+  expect(Number(terrain.elevation[36])).toBeLessThan(18);
+  expect(site).toBeDefined();
+  expect(
+    Math.hypot(site?.oceanwardDx ?? 0, site?.oceanwardDy ?? 0),
+  ).toBeCloseTo(1, 5);
+  expect(site?.oceanwardDx).toBeCloseTo(24 / Math.hypot(24, 2), 5);
+  expect(site?.oceanwardDy).toBeCloseTo(2 / Math.hypot(24, 2), 5);
+});
+
+test('near-pole closure uses the same row-scaled metric as plate distance', () => {
+  const terrain = controlledTerrain(
+    [
+      { x: 20, y: 0, crust: 'continental', velocity: { x: 0.05, y: 0 } },
+      { x: 44, y: 2, crust: 'oceanic', velocity: { x: -0.05, y: 0 } },
+    ],
+    { width: 64, height: 64 },
+  );
+  const boundarySite = terrain.subductionSites.find(
+    (candidate) => candidate.x === 32 && candidate.y === 0,
+  );
+
+  expect(Number(terrain.elevation[32])).toBe(46);
+  expect(boundarySite).toBeUndefined();
 });
 
 test('sampled subduction sites use unit trench-pointing normals and bounded count', () => {

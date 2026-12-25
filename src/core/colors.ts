@@ -24,8 +24,8 @@ export function paintDryBuffer(
   seaLevel: number,
 ): Uint8ClampedArray<ArrayBuffer> {
   const pixels = new Uint8ClampedArray(heights.length * 4); // RGBA, row-major
-  for (let i = 0; i < heights.length; i++) {
-    if ((heights[i] ?? 0) <= seaLevel) {
+  for (const [i, h] of heights.entries()) {
+    if (h <= seaLevel) {
       pixels.set(waterPixels(), i * 4);
     } else {
       pixels.set([...dryRgb, 255], i * 4);
@@ -42,10 +42,11 @@ export function paintRevealedBuffer(
   maxLandRain: number,
 ): Uint8ClampedArray<ArrayBuffer> {
   const pixels = new Uint8ClampedArray(heights.length * 4); // RGBA, row-major
-  for (let i = 0; i < heights.length; i++) {
-    if ((heights[i] ?? 0) <= seaLevel) {
+  for (const [i, h] of heights.entries()) {
+    if (h <= seaLevel) {
       pixels.set(waterPixels(), i * 4);
     } else {
+      // A rain array shorter than the map paints its missing cells as zero delivery.
       pixels.set([...landColor(rain[i] ?? 0, maxLandRain), 255], i * 4);
     }
   }

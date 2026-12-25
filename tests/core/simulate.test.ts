@@ -9,7 +9,11 @@ function flatRow(width: number, fill: number): Uint8Array {
 }
 
 /** Water columns first, then one land column of the given height. */
-function waterThenLand(width: number, waterColumns: number, landHeight: number): Uint8Array {
+function waterThenLand(
+  width: number,
+  waterColumns: number,
+  landHeight: number,
+): Uint8Array {
   const heights = flatRow(width, 0);
   if (waterColumns < width) {
     heights[waterColumns] = landHeight;

@@ -29,7 +29,10 @@ function drive(ts: number): void {
 }
 
 function setDocumentHidden(hidden: boolean): void {
-  Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+  Object.defineProperty(document, 'hidden', {
+    configurable: true,
+    value: hidden,
+  });
 }
 
 afterEach(() => {
@@ -54,7 +57,10 @@ test('reveals exactly one column per whole accumulated step', () => {
   drive(10);
   drive(20);
 
-  expect(steps).toEqual([[0, 0], [1, 1]]);
+  expect(steps).toEqual([
+    [0, 0],
+    [1, 1],
+  ]);
   stop();
 });
 
@@ -73,7 +79,10 @@ test('keeps the sub-step remainder across frames', () => {
   expect(steps).toEqual([[0, 0]]);
 
   drive(20); // +6 ms on the retained remainder reaches 10 → second column
-  expect(steps).toEqual([[0, 0], [1, 1]]);
+  expect(steps).toEqual([
+    [0, 0],
+    [1, 1],
+  ]);
   stop();
 });
 
@@ -103,7 +112,11 @@ test('stops scheduling once the final column is revealed', () => {
   drive(20);
   drive(30); // reveals column 2 — the final column of width 3
 
-  expect(steps).toEqual([[0, 0], [1, 1], [2, 2]]);
+  expect(steps).toEqual([
+    [0, 0],
+    [1, 1],
+    [2, 2],
+  ]);
   expect(queuedFrames.length).toBe(0); // playback is done; nothing left scheduled
   stop();
   expect(cancelledIds).toEqual([]); // nothing pending → cleanup cancels no frame
@@ -139,6 +152,9 @@ test('cleanup cancels the pending frame and removes the visibility listener', ()
   drive(0); // baseline only; the rescheduled frame (id 2) is still queued
   stop();
 
-  expect(removeSpy).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+  expect(removeSpy).toHaveBeenCalledWith(
+    'visibilitychange',
+    expect.any(Function),
+  );
   expect(cancelledIds).toEqual([2]); // the queued frame is dropped, not orphaned
 });

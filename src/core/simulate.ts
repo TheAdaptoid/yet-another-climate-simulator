@@ -35,7 +35,7 @@ export function simulateSweep(
         const delivered = Math.min(moisture, loss); // zero floor: the cloud cannot give what it lacks
         moisture -= delivered;
         const cell = rowBase + c;
-        rain[cell] = (rain[cell] ?? 0) + delivered; // rule 3: ground receives exactly what the cloud loses
+        rain[cell] = delivered; // rule 3: each cell is visited once per sweep, so delivery replaces its zeroed start
         if (delivered > maxLandRain) {
           maxLandRain = delivered;
         }

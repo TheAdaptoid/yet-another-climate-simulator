@@ -1,6 +1,11 @@
 import { expect, test } from 'vitest';
 
-import { landColor, paintDryBuffer, paintRevealedBuffer, waterRgb } from '../../src/core/colors';
+import {
+  landColor,
+  paintDryBuffer,
+  paintRevealedBuffer,
+  waterRgb,
+} from '../../src/core/colors';
 
 test('the ramp endpoints are the pinned dry-red and wet-blue', () => {
   expect(landColor(0, 10)).toEqual([210, 59, 50]); // t = 0 → dry end
@@ -24,7 +29,9 @@ test('water pixels are exactly pure white with full alpha', () => {
 
   expect(pixels.length).toBe(16); // four bytes per cell
   for (const i of [0, 2]) {
-    expect(Array.from(pixels.slice(i * 4, i * 4 + 4))).toEqual([255, 255, 255, 255]);
+    expect(Array.from(pixels.slice(i * 4, i * 4 + 4))).toEqual([
+      255, 255, 255, 255,
+    ]);
   }
 });
 
@@ -34,7 +41,11 @@ test('dry buffer paints every land cell dry red regardless of future rain', () =
 
   expect(Array.from(pixels.slice(4, 8))).toEqual([210, 59, 50, 255]);
   expect(Array.from(pixels.slice(8, 12))).toEqual([210, 59, 50, 255]);
-  expect(Array.from(pixels.slice(0, 4))).toEqual(Array.from(waterRgb).map((c) => c).concat(255));
+  expect(Array.from(pixels.slice(0, 4))).toEqual(
+    Array.from(waterRgb)
+      .map((c) => c)
+      .concat(255),
+  );
 });
 
 test('revealed buffer ramps land by rain over the run scale', () => {
@@ -54,6 +65,18 @@ test('an all-land world with no rain renders every pixel dry red', () => {
   const pixels = paintRevealedBuffer(heights, rain, 10, 0); // zero-rain fallback scale
 
   for (let i = 0; i < 3; i++) {
-    expect(Array.from(pixels.slice(i * 4, i * 4 + 4))).toEqual([210, 59, 50, 255]);
+    expect(Array.from(pixels.slice(i * 4, i * 4 + 4))).toEqual([
+      210, 59, 50, 255,
+    ]);
   }
+});
+
+test('a rain array shorter than the map paints its missing cells dry red', () => {
+  const heights = new Uint8Array([12, 24]); // sea level 10: both cells are land
+  const rain = new Int32Array([5]); // only cell 0 has a recorded delivery
+
+  const pixels = paintRevealedBuffer(heights, rain, 10, 5);
+
+  expect(Array.from(pixels.slice(0, 4))).toEqual([36, 85, 214, 255]); // t = 1 → wet end (rain[0] = 5 over scale 5)
+  expect(Array.from(pixels.slice(4, 8))).toEqual([210, 59, 50, 255]); // missing rain reads as zero
 });

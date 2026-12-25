@@ -27,12 +27,14 @@ export function generateHeights(seed: number, width: number): Uint8Array {
   const noise2D = createNoise2D(rng);
 
   // Draw order per octave is fixed: spacing, amplitude, phaseX, phaseY.
-  const settings: OctaveSetting[] = octaveRanges.map(({ spacing, amplitude }) => ({
-    spacing: Math.floor(rng() * (spacing[1] - spacing[0])) + spacing[0],
-    amplitude: rng() * (amplitude[1] - amplitude[0]) + amplitude[0],
-    phaseX: rng(),
-    phaseY: rng(),
-  }));
+  const settings: OctaveSetting[] = octaveRanges.map(
+    ({ spacing, amplitude }) => ({
+      spacing: Math.floor(rng() * (spacing[1] - spacing[0])) + spacing[0],
+      amplitude: rng() * (amplitude[1] - amplitude[0]) + amplitude[0],
+      phaseX: rng(),
+      phaseY: rng(),
+    }),
+  );
 
   const heights = new Uint8Array(width * width);
   for (let y = 0; y < width; y++) {

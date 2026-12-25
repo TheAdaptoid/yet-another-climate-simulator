@@ -98,6 +98,7 @@ test('no-water grids use inland range and all-water grids stay finite', () => {
     (allWater[0][index] ?? 0) - (allWater[1][index] ?? 0),
   );
   expect(inlandRange).toBeGreaterThan(allWaterRange);
+  expect(inlandRange).toBeCloseTo(2 * 24 * Math.sin(Math.PI / 4), 5);
   for (const value of [...allWater[0], ...allWater[1]]) {
     expect(Number.isFinite(value)).toBe(true);
   }
@@ -122,48 +123,100 @@ test('coast reduces seasonal range compared with inland at the same latitude', (
   expect(coastalRange).toBeLessThan(inlandRange);
 });
 
-test('sea proximity crosses the longitude seam through the injected neighbor', () => {
+test('seam-adjacent coast matches an equivalent interior coast', () => {
   const width = 16;
-  const heights = fixture(
+  const seamHeights = fixture(
     width,
     2,
     Array.from({ length: width * 2 }, (_, index) =>
       index % width === width - 1 ? 30 : 31,
     ),
   );
-  const seasons = temperatures(width, 2, heights);
-  const seamAdjacentRange = Math.abs(
-    (seasons[0][0] ?? 0) - (seasons[1][0] ?? 0),
+  const interiorHeights = fixture(
+    width,
+    2,
+    Array.from({ length: width * 2 }, (_, index) =>
+      index % width === 7 ? 30 : 31,
+    ),
   );
-  const inlandRange = Math.abs(
-    (seasons[0][Math.floor(width / 2)] ?? 0) -
-      (seasons[1][Math.floor(width / 2)] ?? 0),
+  const seamSeasons = temperatures(width, 2, seamHeights);
+  const interiorSeasons = temperatures(width, 2, interiorHeights);
+  const seamRange = Math.abs(
+    (seamSeasons[0][0] ?? 0) - (seamSeasons[1][0] ?? 0),
+  );
+  const interiorRange = Math.abs(
+    (interiorSeasons[0][8] ?? 0) - (interiorSeasons[1][8] ?? 0),
   );
 
-  expect(seamAdjacentRange).toBeLessThan(inlandRange);
+  expect(seamRange).toBeCloseTo(interiorRange, 5);
 });
 
-test('bounded distance stops expanding and ignores invalid neighbor indices', () => {
-  const width = 2;
-  const height = 80;
-  const elevation = fixture(width, height, Array(width * height).fill(31));
-  elevation[width] = 30;
+test('seasonal range uses the bounded distance cap without probing past it', () => {
+  const width = 100;
+  const height = 1;
+  const cap = 28;
+  const amplitudeFraction = 0.35 + 0.65 * (1 - Math.exp(-cap / 4));
+  const elevation = fixture(
+    width,
+    height,
+    Array.from({ length: width }, (_, x) => (x === 0 ? 30 : 31)),
+  );
+  let probesAtCapMinusOne = 0;
   const seasons = computeTemperature({
     size: { width, height },
     elevation,
     seaLevel: 30,
-    latitudeAtRow: latitudeAtRow(height),
+    latitudeAtRow: () => 45,
     neighbor: (index, dx, dy) => {
-      if (index === width && dx === 0 && dy === -1) {
-        return width * height;
+      if (index === cap - 1) {
+        probesAtCapMinusOne++;
       }
       return wrappedNeighbor(width, height)(index, dx, dy);
     },
   }).seasonalC;
+  const cappedRange = Math.abs((seasons[0][cap] ?? 0) - (seasons[1][cap] ?? 0));
 
-  for (const value of [...seasons[0], ...seasons[1]]) {
-    expect(Number.isFinite(value)).toBe(true);
-  }
+  expect(cappedRange).toBeCloseTo(
+    2 * 24 * Math.sin(Math.PI / 4) * amplitudeFraction,
+    4,
+  );
+  expect(probesAtCapMinusOne).toBe(0);
+});
+
+test('all-water fields do not scan or enqueue interior water cells', () => {
+  const width = 64;
+  const height = 64;
+  let neighborCalls = 0;
+
+  computeTemperature({
+    size: { width, height },
+    elevation: fixture(width, height, Array(width * height).fill(30)),
+    seaLevel: 30,
+    latitudeAtRow: latitudeAtRow(height),
+    neighbor: (index, dx, dy) => {
+      neighborCalls++;
+      return wrappedNeighbor(width, height)(index, dx, dy);
+    },
+  });
+
+  expect(neighborCalls).toBe(0);
+});
+
+test('missing elevation samples default to land in the distance field', () => {
+  const width = 3;
+  const seasons = computeTemperature({
+    size: { width, height: 1 },
+    elevation: Float32Array.from([30]),
+    seaLevel: 30,
+    latitudeAtRow: () => 45,
+    neighbor: wrappedNeighbor(width, 1),
+  }).seasonalC;
+  const waterRange = Math.abs((seasons[0][0] ?? 0) - (seasons[1][0] ?? 0));
+  const missingCellRange = Math.abs(
+    (seasons[0][1] ?? 0) - (seasons[1][1] ?? 0),
+  );
+
+  expect(missingCellRange).toBeGreaterThan(waterRange);
 });
 
 test('small degenerate grids return finite seasonal fields', () => {
@@ -193,11 +246,4 @@ test('temperature computation does not mutate borrowed elevation', () => {
   temperatures(2, 1, elevation);
 
   expect(Array.from(elevation)).toEqual(original);
-});
-
-test('short elevation input still returns a finite output field', () => {
-  const seasons = temperatures(1, 1, new Float32Array(0));
-
-  expect(Number.isFinite(seasons[0][0])).toBe(true);
-  expect(Number.isFinite(seasons[1][0])).toBe(true);
 });

@@ -40,23 +40,42 @@ function distanceLimit(width: number): number {
   return Math.ceil(-scale * Math.log(calibration.negligibleExponential));
 }
 
-function waterDistances(input: TemperatureInput): Int32Array {
+function waterDistances(input: TemperatureInput, limit: number): Int32Array {
   const { width, height } = input.size;
-  const distances = new Int32Array(width * height);
+  const length = width * height;
+  const distances = new Int32Array(length);
+  distances.fill(limit);
   const queue: number[] = [];
-  const limit = distanceLimit(width);
+  // Missing fixture samples default to land; production boundaries validate lengths.
+  const missingElevation = input.seaLevel + 1;
 
-  for (let index = 0; index < input.elevation.length; index++) {
-    if (readCell(input.elevation, index, 0) <= input.seaLevel) {
+  for (let index = 0; index < length; index++) {
+    if (readCell(input.elevation, index, missingElevation) <= input.seaLevel) {
       distances[index] = 0;
-      queue.push(index);
-    } else {
-      distances[index] = limit;
+      const neighbors = [
+        input.neighbor(index, -1, 0),
+        input.neighbor(index, 1, 0),
+        input.neighbor(index, 0, -1),
+        input.neighbor(index, 0, 1),
+      ];
+      for (const next of neighbors) {
+        if (
+          next >= 0 &&
+          next < length &&
+          readCell(input.elevation, next, missingElevation) > input.seaLevel
+        ) {
+          queue.push(index);
+          break;
+        }
+      }
     }
   }
 
   for (const index of queue) {
     const nextDistance = readCell(distances, index, limit) + 1;
+    if (nextDistance >= limit) {
+      continue;
+    }
 
     const neighbors = [
       input.neighbor(index, -1, 0),
@@ -80,18 +99,24 @@ function waterDistances(input: TemperatureInput): Int32Array {
 
 export function computeTemperature(input: TemperatureInput): TemperatureResult {
   const { width, height } = input.size;
+  const length = width * height;
   const firstSeason = new Float32Array(width * height);
   const secondSeason = new Float32Array(width * height);
+  const scale = Math.max(1, 0.04 * width);
+  const limit = distanceLimit(width);
   let hasWater = false;
-  for (const value of input.elevation) {
+  let hasLand = false;
+  for (let index = 0; index < length; index++) {
+    const value = readCell(input.elevation, index, input.seaLevel + 1);
     if (value <= input.seaLevel) {
       hasWater = true;
-      break;
+    } else {
+      hasLand = true;
     }
   }
 
-  const distances = hasWater ? waterDistances(input) : undefined;
-  const scale = Math.max(1, 0.04 * width);
+  const distances =
+    hasWater && hasLand ? waterDistances(input, limit) : undefined;
   for (let y = 0; y < height; y++) {
     const latitudeRadians = (input.latitudeAtRow(y) * Math.PI) / 180;
     const absoluteLatitude = Math.abs(Math.sin(latitudeRadians));
@@ -104,15 +129,23 @@ export function computeTemperature(input: TemperatureInput): TemperatureResult {
     for (let x = 0; x < width; x++) {
       const index = y * width + x;
       const effectiveKm =
-        Math.max(0, readCell(input.elevation, index, 0) - input.seaLevel) *
-        calibration.effectiveKmPerElevationUnit;
+        Math.max(
+          0,
+          readCell(input.elevation, index, input.seaLevel + 1) - input.seaLevel,
+        ) * calibration.effectiveKmPerElevationUnit;
       const meanC = latitudeMean - calibration.lapseRateCPerKm * effectiveKm;
-      const distance = distances
-        ? readCell(distances, index, distanceLimit(width))
-        : distanceLimit(width);
-      const inlandFraction =
-        calibration.minimumSeasonalFraction +
-        calibration.coastalSeasonalFraction * (1 - Math.exp(-distance / scale));
+      const distance = distances ? readCell(distances, index, limit) : 0;
+      let inlandFraction: number;
+      if (!hasWater) {
+        inlandFraction = 1;
+      } else if (!hasLand) {
+        inlandFraction = calibration.minimumSeasonalFraction;
+      } else {
+        inlandFraction =
+          calibration.minimumSeasonalFraction +
+          calibration.coastalSeasonalFraction *
+            (1 - Math.exp(-distance / scale));
+      }
       const seasonalTerm = seasonalLatitude * inlandFraction;
 
       firstSeason[index] = meanC + seasonalTerm;

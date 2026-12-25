@@ -35,3 +35,55 @@ button {
 output {
   font-variant-numeric: tabular-nums;
 }
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap; /* wraps on narrow screens, leaves the map the full available width */
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-block-end: 0.25rem;
+}
+
+.toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mode-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.seed-error {
+  inline-size: 100%; /* own line below the seed field when the toolbar wraps */
+  margin: 0;
+  font-size: 0.875rem;
+  color: crimson;
+}
+
+.map-frame {
+  position: relative;
+  inline-size: min(
+    100%,
+    75svh
+  ); /* tracks the canvas's displayed width so marker percentages line up */
+  margin-block-start: 1.25rem; /* gutter strip above the map for the cloud marker */
+  margin-inline: auto;
+}
+
+.map-canvas {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 1 / 1; /* pinned square map */
+  image-rendering: pixelated;
+}
+
+.cloud-marker {
+  position: absolute;
+  inset-block-start: 0;
+  transform: translateX(
+    -50%
+  ); /* tip marks the storm front, centered on its column */
+}

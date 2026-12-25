@@ -13,10 +13,7 @@ export type WorldSettings = {
 
 export type Checkpoint = () => void;
 
-export type BaseTerrain = {
-  readonly elevation: Float32Array;
-  readonly seaMask: Uint8Array;
-};
+export type BaseTerrain = { readonly elevation: Float32Array };
 
 export type DrainageFields = {
   readonly downstream: Int32Array;

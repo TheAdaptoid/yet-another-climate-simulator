@@ -28,14 +28,8 @@ function settings() {
 
 function makeFields() {
   const count = 64 * 64;
-  const base: BaseTerrain = {
-    elevation: new Float32Array(count).fill(25),
-    seaMask: new Uint8Array(count).fill(1),
-  };
-  const relief: BaseTerrain = {
-    elevation: new Float32Array(count).fill(50),
-    seaMask: new Uint8Array(count).fill(0),
-  };
+  const base: BaseTerrain = { elevation: new Float32Array(count).fill(25) };
+  const relief: BaseTerrain = { elevation: new Float32Array(count).fill(50) };
   const preDrainage: DrainageFields = {
     downstream: new Int32Array(count).fill(-1),
     order: new Uint32Array(count),

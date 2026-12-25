@@ -186,20 +186,51 @@ describe('computeForcing', () => {
     );
   });
 
-  it('interpolates wind smoothly across knots without hard band cuts', () => {
-    const latitudes = [31.99, 32, 32.01, 47.99, 48, 48.01];
-    const [warm] = computeForcing(inputForLatitudes(latitudes));
-    const below32 = warm.eastboundWeight[0] ?? 0;
-    const at32 = warm.eastboundWeight[1] ?? 0;
-    const above32 = warm.eastboundWeight[2] ?? 0;
-    const below48 = warm.eastboundWeight[3] ?? 0;
-    const at48 = warm.eastboundWeight[4] ?? 0;
-    const above48 = warm.eastboundWeight[5] ?? 0;
+  it('has smooth-step continuity at endpoints and every interior wind knot', () => {
+    const epsilon = 0.01;
 
-    expect(Math.abs(at32 - below32)).toBeLessThan(0.001);
-    expect(Math.abs(above32 - at32)).toBeLessThan(0.001);
-    expect(Math.abs(at48 - below48)).toBeLessThan(0.001);
-    expect(Math.abs(above48 - at48)).toBeLessThan(0.001);
+    for (const [latitude] of windKnots) {
+      const latitudes = [latitude - epsilon, latitude, latitude + epsilon];
+      const [warm] = computeForcing(inputForLatitudes(latitudes));
+      const below = warm.eastboundWeight[0] ?? 0;
+      const at = warm.eastboundWeight[1] ?? 0;
+      const above = warm.eastboundWeight[2] ?? 0;
+
+      expect(Math.abs(at - below), `left of ${String(latitude)}°`).toBeLessThan(
+        0.00001,
+      );
+      expect(
+        Math.abs(above - at),
+        `right of ${String(latitude)}°`,
+      ).toBeLessThan(0.00001);
+    }
+  });
+
+  it('keeps callback row order in a nonmonotone latitude fixture', () => {
+    const latitudes = [48, -8, 0, 32, 75, 20];
+    const expectedEastbound = [0.75, 0.3148, 0.35, 0.5, 0.3, 0.25];
+    const [warm, cool] = computeForcing(inputForLatitudes(latitudes));
+
+    for (let row = 0; row < latitudes.length; row += 1) {
+      const latitude = latitudes[row] ?? 0;
+
+      expect(warm.eastboundWeight[row]).toBeCloseTo(
+        expectedEastbound[row] ?? 0,
+        4,
+      );
+      expect(warm.evaporationFactor[row]).toBeCloseTo(
+        0.5 + 0.5 * Math.cos((latitude * Math.PI) / 180),
+        6,
+      );
+      expect(warm.rainoutFactor[row]).toBeCloseTo(
+        expectedRainout(latitude, 8),
+        6,
+      );
+      expect(cool.rainoutFactor[row]).toBeCloseTo(
+        expectedRainout(latitude, -8),
+        6,
+      );
+    }
   });
 
   it('returns a finite symmetric profile for a one-row equatorial grid', () => {

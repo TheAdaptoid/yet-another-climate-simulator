@@ -259,6 +259,27 @@ describe('classifyBiomes', () => {
   });
 
   test.each([
+    { supply: 0.4, rain: 0.5, wetness: 0.2, expected: 8 },
+    { supply: 0.65, rain: 0.8125, wetness: 0.5, expected: 9 },
+    { supply: 0.9, rain: 1.125, wetness: 0.5, expected: 13 },
+    { supply: 1.15, rain: 1.4375, wetness: 0.5, expected: 14 },
+  ])(
+    'uses the next biome at the exact supply cutoff $supply',
+    ({ rain, wetness, expected }) => {
+      // At 17.5 °C, demand is 1.25; these rain amounts survive Float32 storage exactly.
+      expect(
+        classify({
+          name: 'exact supply cutoff',
+          temperature: [17.5, 17.5],
+          rain: [rain, rain],
+          wetness,
+          expected,
+        }),
+      ).toBe(expected);
+    },
+  );
+
+  test.each([
     {
       supply: 0.399,
       temperature: [20, 10] as const,

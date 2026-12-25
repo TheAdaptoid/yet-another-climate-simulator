@@ -11,11 +11,7 @@ body {
 main {
   max-inline-size: 42rem;
   margin-inline: auto;
-  padding: clamp(
-    1.25rem,
-    6vw,
-    1.5rem
-  ); /* low cap keeps the map inside short viewports (1280×800 fits without scrolling past it) */
+  padding: 1.25rem; /* compact at every width — the whole map stack plus legend fits short viewports (1280×800) */
 }
 
 h1 {
@@ -44,8 +40,8 @@ output {
   display: flex;
   flex-wrap: wrap; /* wraps on narrow screens, leaves the map the full available width */
   align-items: center;
-  gap: 0.75rem 1rem;
-  margin-block-end: 0.25rem;
+  gap: 0.5rem 1rem; /* tighter rows keep toolbar + map + legend inside short viewports */
+  margin-block-end: 0;
 }
 
 .toolbar label {
@@ -72,7 +68,7 @@ output {
     100%,
     75svh
   ); /* tracks the canvas's displayed width so marker percentages line up */
-  margin-block-start: 0.75rem; /* breathing room between toolbar and map stack, trimmed so the square map fits short viewports */
+  margin-block-start: 0.25rem; /* minimal gap — the legend must fit under the canvas at 1280×800 */
   margin-inline: auto;
 }
 
@@ -90,6 +86,28 @@ output {
 .marker-gutter {
   position: relative; /* the marker anchors here — never over map pixels */
   block-size: 1rem; /* reserved strip: showing/hiding the marker shifts no layout */
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap; /* compact key that wraps instead of overflowing on narrow screens */
+  gap: 0.25rem 1rem;
+  margin: 0.25rem 0 0; /* tight under the canvas so the legend stays visible at 1280×800 */
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.legend-swatch {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border: 1px solid rgba(128, 128, 128, 0.6); /* keeps the white water swatch visible on light backgrounds */
 }
 
 .map-canvas {

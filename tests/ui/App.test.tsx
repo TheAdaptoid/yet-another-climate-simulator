@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { act } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { paintDryBuffer } from '../../src/core/colors';
+import { landColor, paintDryBuffer, waterRgb } from '../../src/core/colors';
 import { generateHeights } from '../../src/core/terrain';
 import { defaultSeaLevel } from '../../src/core/types';
 import { App } from '../../src/ui/App';
@@ -198,6 +198,39 @@ test('each readout stays grouped with its control at every width', () => {
     within(seaField).getByLabelText<HTMLInputElement>('Sea level'),
   ).toBeDefined();
   expect(within(seaField).getByTestId('sea-readout')).toBeDefined();
+});
+
+test('the map legend swatches match the real palette', () => {
+  render(<App />);
+
+  // Expected colors are derived from the color functions themselves, so a palette change moves the test with it — no duplicated literals that could drift.
+  const water = `rgb(${waterRgb.join(', ')})`;
+  const dryEnd = landColor(0, 1); // t=0: the ramp's dry end
+  const wetEnd = landColor(1, 1); // t=1: the ramp's wet end
+  const swatches = screen.getAllByTestId('legend-swatch');
+
+  expect(swatches.map((swatch) => swatch.style.background)).toEqual([
+    water,
+    `rgb(${dryEnd.join(', ')})`,
+    `rgb(${wetEnd.join(', ')})`,
+  ]);
+});
+
+test('the legend names each map color in plain language', () => {
+  render(<App />);
+
+  const items = within(screen.getByTestId('map-legend')).getAllByRole(
+    'listitem',
+  );
+  expect(items.map((item) => item.textContent.trim())).toEqual([
+    'Water',
+    'Dry land',
+    'Wet land',
+  ]);
+  // swatches are decoration: meaning comes from the text, never color alone
+  for (const swatch of screen.getAllByTestId('legend-swatch')) {
+    expect(swatch).toHaveAttribute('aria-hidden', 'true');
+  }
 });
 
 test('a valid seeded draft applies immediately; the raw text is canonicalized on blur', async () => {

@@ -1,8 +1,8 @@
 type Rgb = readonly [number, number, number];
 
 export const waterRgb: Rgb = [255, 255, 255]; // water: pure white
-const dryRgb: Rgb = [210, 59, 50]; // red — dry end of ramp
-const wetRgb: Rgb = [36, 85, 214]; // blue — wet end of ramp
+export const dryRgb: Rgb = [210, 59, 50]; // red — dry end of ramp
+export const wetRgb: Rgb = [36, 85, 214]; // blue — wet end of ramp
 
 export function landColor(
   rain: number,

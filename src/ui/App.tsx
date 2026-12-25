@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { useMemo, useState } from 'react';
 
+import { dryRgb, waterRgb, wetRgb } from '../core/colors';
 import { generateHeights } from '../core/terrain';
 import type { DumpRate, MapSize } from '../core/types';
 import {
@@ -26,6 +27,13 @@ function drawSeed(): number {
   }
   return drawn;
 }
+
+/** Legend entries straight from the palette source — labels carry the meaning, swatches are decoration. */
+const legendItems = [
+  { label: 'Water', rgb: waterRgb },
+  { label: 'Dry land', rgb: dryRgb },
+  { label: 'Wet land', rgb: wetRgb },
+] as const;
 
 /** Digits-only, trimmed integer in [minSeed, maxSeed], or null when invalid. */
 function parseSeed(text: string): number | null {
@@ -219,6 +227,23 @@ export function App(): ReactElement {
         dumpRate={dumpRate}
         mode={mode}
       />
+
+      <ul
+        className="map-legend"
+        data-testid="map-legend"
+      >
+        {legendItems.map(({ label, rgb }) => (
+          <li key={label}>
+            <span
+              className="legend-swatch"
+              data-testid="legend-swatch"
+              aria-hidden="true"
+              style={{ background: `rgb(${rgb.join(', ')})` }}
+            />
+            {label}
+          </li>
+        ))}
+      </ul>
     </main>
   );
 }

@@ -31,10 +31,11 @@ Other controls:
 - **Replay** restarts Real-time playback at column 0. It is disabled unless you
   select Real-time mode.
 
-The seed field accepts digits only, and leading zeros are allowed (`042` means
-`42`). A valid draft applies immediately. An invalid draft shows an error under
-the controls and keeps the last valid world on screen. The raw text stays
-editable until blur. A valid draft is then canonicalized in the field.
+The seed field trims surrounding spaces, accepts digits only, and allows leading
+zeros (`042` means `42`). A valid draft applies immediately. An invalid draft
+shows an error under the controls and keeps the last valid world on screen. The
+raw text stays editable until blur. A valid draft is then canonicalized in the
+field.
 
 ## Walkthrough
 
@@ -71,12 +72,24 @@ Terrain: seeded simplex noise in four octaves shapes each cell height from 0 to
 Each row runs one storm sweep, left to right, starting with empty moisture at
 the ocean edge:
 
-- Over water, the cloud gains 1 unit of moisture per cell (evaporation).
-- Over land, it loses at least 1 unit for dry-out plus 1 unit per meter of
-  climb.
+- Over water, the cloud gains 1 unit of moisture per cell (evaporation). This
+  gain is never multiplied by dump rate.
+- Every land column costs rain: a base dry-out of 1 unit plus 1 unit for each
+  meter climbed. Descents waive only the climb term; they still pay the base
+  dry-out.
 - When carried moisture exceeds one quarter of the map width, dump rate
-  multiplies both losses. The downpour delivers more rain in one visit.
-- Each land cell records what it received once per sweep. Descents cost nothing.
+  multiplies the whole loss, climb cost included.
+- Delivery is capped at what the cloud carries: a column can receive no more
+  than the storm holds, so an emptied cloud delivers nothing on later columns.
+  Each land cell records what it received once per sweep.
+
+Worked example on a 64-wide map with dump rate 2 (threshold `width / 4 = 16`). A
+storm crossing 5 water cells carries moisture 5. Climbing onto land at 40
+meters, above sea level 30, costs `1 + 10 = 11`, but only 5 exist, so delivery
+is capped at 5 and the cloud empties. The next flat column still owes its base
+dry-out of 1 yet delivers nothing. If the storm had crossed 20 water cells
+instead it carries moisture 20, over the threshold: a climb of 5 meters costs
+`(1 + 5) * 2 = 12` and delivers `min(20, 12) = 12` units to that cell.
 
 ## Limits of this model
 

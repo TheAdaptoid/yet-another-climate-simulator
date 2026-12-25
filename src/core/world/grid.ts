@@ -31,6 +31,14 @@ export function wrappedDeltaX(
   return wrapColumn(toX - fromX + width / 2, width) - width / 2;
 }
 
-export function longitudeRadians(x: number, width: number): number {
-  return (2 * Math.PI * (wrapColumn(x, width) + 0.5)) / width - Math.PI;
+export function periodicCoordinates(
+  x: number,
+  y: number,
+  size: Size,
+): readonly [number, number, number] {
+  const longitude =
+    (2 * Math.PI * (wrapColumn(x, size.width) + 0.5)) / size.width - Math.PI;
+  const latitude = Math.PI / 2 - (Math.PI * (y + 0.5)) / size.height;
+
+  return [Math.cos(longitude), Math.sin(longitude), latitude];
 }

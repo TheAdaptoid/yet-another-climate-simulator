@@ -1,14 +1,12 @@
 import { writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 import { expect, test } from 'vitest';
 
 import type { Size } from '../../../src/core/world/grid';
 import {
   latitudeAtRow,
-  longitudeRadians,
   neighborIndex,
+  periodicCoordinates,
   wrapColumn,
   wrappedDeltaX,
 } from '../../../src/core/world/grid';
@@ -46,19 +44,39 @@ test('wrappedDeltaX chooses the negative signed displacement at a half-turn', ()
   expect(wrappedDeltaX(0, 4, 8)).toBe(-4);
 });
 
-test('longitudeRadians is periodic and reports radians at cell centers', () => {
-  const longitude = longitudeRadians(0, 4);
-  expect(longitude).toBeCloseTo((-3 * Math.PI) / 4);
-  expect(longitudeRadians(0.25, 4)).toBeCloseTo(longitudeRadians(4.25, 4));
+test('periodicCoordinates embeds a cell center with latitude in radians', () => {
+  const [cosLongitude, sinLongitude, latitude] = periodicCoordinates(
+    0,
+    0,
+    size,
+  );
+
+  expect(cosLongitude).toBeCloseTo(-Math.SQRT1_2);
+  expect(sinLongitude).toBeCloseTo(-Math.SQRT1_2);
+  expect(latitude).toBeCloseTo(Math.PI / 3);
+});
+
+test('periodicCoordinates repeats all coordinates after one full width', () => {
+  const sample = periodicCoordinates(0.25, 1.5, size);
+  const repeated = periodicCoordinates(4.25, 1.5, size);
+
+  expect(repeated[0]).toBeCloseTo(sample[0]);
+  expect(repeated[1]).toBeCloseTo(sample[1]);
+  expect(repeated[2]).toBeCloseTo(sample[2]);
 });
 
 test('the seam diagnostic raster shows adjacency and both pole probes', () => {
   const diagnosticSize: Size = { width: 8, height: 4 };
   const shift = 3;
-  const cells = Array.from({ length: diagnosticSize.width }, (_, x) => {
-    const longitude = longitudeRadians(x - shift, diagnosticSize.width);
-    return Math.cos(longitude);
-  });
+  function fieldAt(x: number): number {
+    return periodicCoordinates(x, 1, diagnosticSize)[0];
+  }
+  const baseline = Array.from({ length: diagnosticSize.width }, (_, x) =>
+    fieldAt(x),
+  );
+  const shifted = Array.from({ length: diagnosticSize.width }, (_, x) =>
+    fieldAt(x - shift),
+  );
   const seamWest = neighborIndex(diagnosticSize, 0, -1, 0);
   const seamEast = neighborIndex(
     diagnosticSize,
@@ -78,21 +96,24 @@ test('the seam diagnostic raster shows adjacency and both pole probes', () => {
   expect(seamEast).toBe(0);
   expect(northProbe).toBe(-1);
   expect(southProbe).toBe(-1);
-  expect(cells[0]).not.toBe(cells[7]);
-
-  expect(Math.cos(longitudeRadians(2.25, diagnosticSize.width))).toBeCloseTo(
-    Math.cos(longitudeRadians(10.25, diagnosticSize.width)),
-  );
+  expect(shifted).not.toEqual(baseline);
+  shifted.forEach((value, x) => {
+    const expected = baseline[wrapColumn(x - shift, diagnosticSize.width)];
+    if (expected === undefined) {
+      throw new Error('wrapped baseline index must be inside the grid');
+    }
+    expect(value).toBeCloseTo(expected);
+  });
 
   const raster = Array.from({ length: diagnosticSize.height }, (_, row) =>
-    cells
+    shifted
       .map((value, column) => {
         const hue = Math.round((value + 1) * 120);
-        return `<rect x="${String(58 + column * 42)}" y="${String(78 + row * 27)}" width="38" height="23" rx="3" fill="hsl(${String(hue)} 42% 48%)"/>`;
+        return `<rect data-cell="${String(row)},${String(column)}" data-value="${String(value)}" x="${String(58 + column * 42)}" y="${String(78 + row * 27)}" width="38" height="23" rx="3" fill="hsl(${String(hue)} 42% 48%)"/>`;
       })
       .join(''),
   ).join('');
-  const columnLabels = cells
+  const columnLabels = shifted
     .map((_, index) => {
       return `<text x="${String(77 + index * 42)}" y="193" text-anchor="middle">${String(index)}</text>`;
     })
@@ -105,7 +126,7 @@ test('the seam diagnostic raster shows adjacency and both pole probes', () => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="270" viewBox="0 0 520 270">
 <rect width="100%" height="100%" fill="#f5f0e3"/>
 <text x="24" y="30" font-family="sans-serif" font-size="18" fill="#203b37">World grid seam diagnostic</text>
-<text x="24" y="52" font-family="sans-serif" font-size="13" fill="#203b37">width=8 · height=4 · shift=3 · periodic field cos(longitudeRadians)</text>
+<text x="24" y="52" font-family="sans-serif" font-size="13" fill="#203b37">width=8 · height=4 · shift=3 · periodic field cos(longitude)</text>
 <text x="24" y="72" font-family="sans-serif" font-size="11" fill="#203b37">row</text>
 ${raster}
 ${rowLabels}
@@ -117,5 +138,17 @@ ${columnLabels}
 </svg>`;
   expect(svg).toContain('width=8 · height=4 · shift=3');
   expect(svg).toContain('North edge probe → -1; south edge probe → -1');
-  writeFileSync(join(tmpdir(), 'world-grid-diagnostic.svg'), svg);
+  expect(svg).toContain(
+    'West of column 0 → column 7; east of column 7 → column 0',
+  );
+  expect(svg.match(/data-cell="/g)).toHaveLength(32);
+  expect(svg).toContain(`data-cell="0,0" data-value="${String(shifted[0])}"`);
+  expect(svg).toContain('>0</text>');
+  expect(svg).toContain('>7</text>');
+  expect(svg).toContain('>3</text>');
+
+  const diagnosticPath = process.env['WORLD_GRID_DIAGNOSTIC_PATH'];
+  if (diagnosticPath !== undefined) {
+    writeFileSync(diagnosticPath, svg);
+  }
 });

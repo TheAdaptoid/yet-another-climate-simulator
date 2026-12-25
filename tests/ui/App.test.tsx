@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { act } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -181,6 +181,23 @@ test('default render shows Instant mode at size 1024, sea level 30, dump rate 2 
 
   expect(liveFrames.size).toBe(0); // Instant schedules no playback frames
   expect(screen.queryByRole('alert')).toBeNull(); // no seed error at boot
+});
+
+test('each readout stays grouped with its control at every width', () => {
+  render(<App />);
+
+  // grouping is a DOM contract jsdom can assert: the readout lives inside the same field unit as its control, so toolbar wrapping can never strand it on its own line
+  const seedField = screen.getByTestId('seed-field');
+  expect(
+    within(seedField).getByLabelText<HTMLInputElement>('Seed'),
+  ).toBeDefined();
+  expect(within(seedField).getByTestId('seed-readout')).toBeDefined();
+
+  const seaField = screen.getByTestId('sea-field');
+  expect(
+    within(seaField).getByLabelText<HTMLInputElement>('Sea level'),
+  ).toBeDefined();
+  expect(within(seaField).getByTestId('sea-readout')).toBeDefined();
 });
 
 test('a valid seeded draft applies immediately; the raw text is canonicalized on blur', async () => {

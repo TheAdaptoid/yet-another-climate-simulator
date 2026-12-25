@@ -11,7 +11,11 @@ body {
 main {
   max-inline-size: 42rem;
   margin-inline: auto;
-  padding: clamp(1.25rem, 6vw, 4rem);
+  padding: clamp(
+    1.25rem,
+    6vw,
+    1.5rem
+  ); /* low cap keeps the map inside short viewports (1280×800 fits without scrolling past it) */
 }
 
 h1 {
@@ -68,8 +72,19 @@ output {
     100%,
     75svh
   ); /* tracks the canvas's displayed width so marker percentages line up */
-  margin-block-start: 1.25rem; /* breathing room between toolbar and map stack */
+  margin-block-start: 0.75rem; /* breathing room between toolbar and map stack, trimmed so the square map fits short viewports */
   margin-inline: auto;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem; /* control + readout wrap as one unit — a readout is never stranded on its own line */
+}
+
+.field input[type='text'] {
+  inline-size: 12ch; /* seed digits stay readable, but the row can't push past narrow viewports (320px fits) */
+  min-inline-size: 0; /* flex may compress it further instead of overflowing at extreme widths */
 }
 
 .marker-gutter {

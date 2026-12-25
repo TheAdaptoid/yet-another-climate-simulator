@@ -81,19 +81,24 @@ export function App(): ReactElement {
           </select>
         </label>
 
-        <label>
-          Sea level
-          <input
-            type="range"
-            min={seaLevelMin}
-            max={seaLevelMax}
-            value={seaLevel}
-            onChange={(event) => {
-              setSeaLevel(Number(event.target.value));
-            }}
-          />
-        </label>
-        <output data-testid="sea-readout">{String(seaLevel)}</output>
+        <div
+          className="field"
+          data-testid="sea-field"
+        >
+          <label>
+            Sea level
+            <input
+              type="range"
+              min={seaLevelMin}
+              max={seaLevelMax}
+              value={seaLevel}
+              onChange={(event) => {
+                setSeaLevel(Number(event.target.value));
+              }}
+            />
+          </label>
+          <output data-testid="sea-readout">{String(seaLevel)}</output>
+        </div>
 
         <label>
           Dump rate
@@ -118,32 +123,37 @@ export function App(): ReactElement {
           </select>
         </label>
 
-        <label>
-          Seed
-          <input
-            type="text"
-            inputMode="numeric"
-            value={draft}
-            onChange={(event) => {
-              const text = event.target.value;
-              setDraft(text); // the raw draft stays editable, even when invalid
-              const parsed = parseSeed(text);
-              if (parsed !== null) {
-                setSeed(parsed); // valid drafts apply immediately, canonicalized
-                setSeedError(false);
-              } else {
-                setSeedError(true); // inline error; the last valid world is kept on screen
-              }
-            }}
-            onBlur={() => {
-              const parsed = parseSeed(draft);
-              if (parsed !== null) {
-                setDraft(String(parsed)); // canonicalize leading zeros in the field on blur
-              }
-            }}
-          />
-        </label>
-        <output data-testid="seed-readout">{String(seed)}</output>
+        <div
+          className="field"
+          data-testid="seed-field"
+        >
+          <label>
+            Seed
+            <input
+              type="text"
+              inputMode="numeric"
+              value={draft}
+              onChange={(event) => {
+                const text = event.target.value;
+                setDraft(text); // the raw draft stays editable, even when invalid
+                const parsed = parseSeed(text);
+                if (parsed !== null) {
+                  setSeed(parsed); // valid drafts apply immediately, canonicalized
+                  setSeedError(false);
+                } else {
+                  setSeedError(true); // inline error; the last valid world is kept on screen
+                }
+              }}
+              onBlur={() => {
+                const parsed = parseSeed(draft);
+                if (parsed !== null) {
+                  setDraft(String(parsed)); // canonicalize leading zeros in the field on blur
+                }
+              }}
+            />
+          </label>
+          <output data-testid="seed-readout">{String(seed)}</output>
+        </div>
         <button
           type="button"
           onClick={() => {

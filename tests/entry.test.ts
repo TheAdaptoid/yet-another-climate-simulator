@@ -43,6 +43,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+// A 1024×1024 mount runs real terrain generation and painting under coverage
+// instrumentation; give it headroom over vitest's 5 s default on slow machines.
 test('mounts the simulator into #root with its default world', async () => {
   const root = document.createElement('div');
   root.id = 'root';
@@ -60,7 +62,7 @@ test('mounts the simulator into #root with its default world', async () => {
   expect(
     screen.getByRole<HTMLButtonElement>('button', { name: 'Replay' }),
   ).toBeDisabled();
-});
+}, 20_000);
 
 test('reports a missing root element', async () => {
   await expect(import('../src/main')).rejects.toThrow('Missing #root element');

@@ -1,0 +1,131 @@
+.evidence-page {
+  max-inline-size: 38rem;
+  margin-inline: auto;
+  padding: 1.5rem;
+  color: #26352d;
+  font-family: system-ui, sans-serif;
+}
+
+.evidence-page h1 {
+  margin-block: 0 0.4rem;
+  font-size: 1.7rem;
+}
+
+.evidence-page > p {
+  margin-block: 0 1rem;
+  color: #4c5d50;
+}
+
+.rain-playback {
+  display: grid;
+  gap: 0.875rem;
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid #a9b4a2;
+  background: #f4f6ef;
+  color: #26352d;
+}
+
+.rain-playback__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+}
+
+.rain-playback__status {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-weight: 650;
+}
+
+.rain-playback__progress-label,
+.rain-playback__count {
+  font-size: 0.875rem;
+}
+
+.rain-playback__progress-label {
+  grid-column: 1;
+}
+
+.rain-playback__progress {
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  accent-color: #355b46;
+}
+
+.rain-playback__count {
+  grid-column: 2;
+  grid-row: 2;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.rain-playback__frame,
+.rain-playback__waiting,
+.rain-playback__final {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.rain-playback__frame {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rain-playback__waiting {
+  color: #4c5d50;
+  font-size: 0.875rem;
+}
+
+.rain-playback__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.rain-playback__actions button {
+  min-block-size: 2.75rem;
+  padding-inline: 0.9rem;
+  border: 1px solid #536b58;
+  border-radius: 0.2rem;
+  background: #fff;
+  color: #26352d;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rain-playback__actions button:hover {
+  background: #e7ede3;
+}
+
+.rain-playback__actions button:focus-visible {
+  outline: 3px solid #996521;
+  outline-offset: 2px;
+}
+
+.rain-playback__actions .rain-playback__primary {
+  border-color: #294b38;
+  background: #355b46;
+  color: #fff;
+  font-weight: 650;
+}
+
+.rain-playback__actions .rain-playback__primary:hover {
+  background: #294b38;
+}
+
+@media (max-width: 24rem) {
+  .rain-playback__summary {
+    grid-template-columns: 1fr;
+  }
+
+  .rain-playback__count {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .rain-playback__actions button {
+    flex: 1 1 100%;
+  }
+}

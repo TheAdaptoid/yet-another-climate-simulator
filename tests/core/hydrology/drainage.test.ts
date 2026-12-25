@@ -53,12 +53,15 @@ function analyze(grid: Grid) {
 function expectGraphInvariants(grid: Grid): void {
   const drainage = analyze(grid);
   const position = new Uint32Array(drainage.order.length);
+  const orderSeen = new Uint8Array(drainage.order.length);
   for (let p = 0; p < drainage.order.length; p++) {
     const cell = drainage.order[p] ?? 0;
     expect(cell).toBeDefined();
-    expect(position[cell]).toBe(0);
+    expect(orderSeen[cell]).toBe(0);
+    orderSeen[cell] = 1;
     position[cell] = p;
   }
+  expect(orderSeen).toEqual(new Uint8Array(drainage.order.length).fill(1));
   for (let i = 0; i < drainage.downstream.length; i++) {
     const next = drainage.downstream[i] ?? -1;
     if (next >= 0) {
@@ -203,6 +206,41 @@ describe('analyzeDrainage', () => {
     expect(secondBasin).toBeGreaterThanOrEqual(0);
     expect(firstBasin).not.toBe(secondBasin);
     expect(drainage.basinId).toEqual(repeated.basinId);
+    expectGraphInvariants(grid);
+  });
+
+  test('groups a connected coequal-spill footprint across separate water outlets', () => {
+    const grid = makeGrid(
+      5,
+      3,
+      [0, 80, 80, 80, 0, 35, 80, 80, 80, 35, 31, 31, 31, 31, 31],
+      30,
+      true,
+    );
+    const drainage = analyze(grid);
+
+    expect(Array.from(drainage.poolDepth.slice(10, 15))).toEqual([
+      4, 4, 4, 4, 4,
+    ]);
+    expect(Array.from(drainage.basinId.slice(10, 15))).toEqual([0, 0, 0, 0, 0]);
+    expectGraphInvariants(grid);
+  });
+
+  test('keeps varied wrapped-field graph properties deterministic', () => {
+    const elevations = Array.from(
+      { length: 35 },
+      (_, index) => (index * 37 + Math.floor(index / 3) * 11) % 101,
+    );
+    const grid = makeGrid(7, 5, elevations, 30, true);
+    const first = analyze(grid);
+    const second = analyze(grid);
+
+    expect(first.downstream).toEqual(second.downstream);
+    expect(first.order).toEqual(second.order);
+    expect(first.catchment).toEqual(second.catchment);
+    expect(first.poolDepth).toEqual(second.poolDepth);
+    expect(first.basinId).toEqual(second.basinId);
+    expect(first.slope).toEqual(second.slope);
     expectGraphInvariants(grid);
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -280,4 +280,29 @@ test('unmounting mid-playback cancels the queued playback frame', () => {
   unmount(); // React runs the ref's playback cleanup on teardown
 
   expect(cancelledIds).toEqual([2]); // no orphaned rAF loop survives the component
+});
+
+test('the cloud marker lives in a reserved gutter strip above the canvas', () => {
+  stubCanvasContext(true);
+  captureFrames();
+  render(
+    <MapCanvas
+      width={testWidth}
+      heights={buildHeights()}
+      seaLevel={seaLevel}
+      dumpRate={dumpRate}
+      mode="realtime"
+    />,
+  );
+
+  // querySelectorAll returns document order, so this pins the strip before the canvas
+  const ordered = screen
+    .getAllByTestId(/^(marker-gutter|map-canvas)$/)
+    .map((element) => element.getAttribute('data-testid'));
+  expect(ordered).toEqual(['marker-gutter', 'map-canvas']); // reserved from the start — no layout shift when the marker appears
+
+  drive(0); // baseline — nothing revealed yet
+  drive(10); // column 0 due — the marker appears
+  const gutter = screen.getByTestId('marker-gutter');
+  expect(within(gutter).getByTestId('cloud-marker')).toBeDefined(); // the SVG sits inside the gutter, never over map pixels
 });

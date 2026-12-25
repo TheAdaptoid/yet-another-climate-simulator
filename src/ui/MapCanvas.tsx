@@ -35,6 +35,10 @@ export function MapCanvas({
         return; // no 2D context (jsdom, unsupported browser): paint nothing, run no playback
       }
 
+      // Every re-attach is a fresh run (restart trigger or mode switch), so the
+      // marker starts hidden and stays hidden until this playback's first column.
+      setStormColumn(null);
+
       const sweep = simulateSweep(heights, width, seaLevel, dumpRate);
       const dryPaint = paintDryBuffer(heights, seaLevel);
       const revealedPaint = paintRevealedBuffer(
@@ -72,6 +76,28 @@ export function MapCanvas({
 
   return (
     <div className="map-frame">
+      <div
+        className="marker-gutter"
+        data-testid="marker-gutter"
+      >
+        {stormColumn !== null && (
+          <svg
+            viewBox="0 0 12 8"
+            width={12}
+            height={8}
+            aria-hidden="true"
+            data-testid="cloud-marker"
+            className="cloud-marker"
+            style={{ left: `${String(((stormColumn + 0.5) / width) * 100)}%` }}
+          >
+            <polygon
+              points="1,1 11,1 6,7"
+              fill="#20242B"
+              stroke="#FFFFFF"
+            />
+          </svg>
+        )}
+      </div>
       <canvas
         ref={attachCanvas}
         width={width}
@@ -79,23 +105,6 @@ export function MapCanvas({
         data-testid="map-canvas"
         className="map-canvas"
       />
-      {stormColumn !== null && (
-        <svg
-          viewBox="0 0 12 8"
-          width={12}
-          height={8}
-          aria-hidden="true"
-          data-testid="cloud-marker"
-          className="cloud-marker"
-          style={{ left: `${String(((stormColumn + 0.5) / width) * 100)}%` }}
-        >
-          <polygon
-            points="1,1 11,1 6,7"
-            fill="#20242B"
-            stroke="#FFFFFF"
-          />
-        </svg>
-      )}
     </div>
   );
 }

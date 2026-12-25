@@ -64,13 +64,17 @@ output {
 }
 
 .map-frame {
-  position: relative;
   inline-size: min(
     100%,
     75svh
   ); /* tracks the canvas's displayed width so marker percentages line up */
-  margin-block-start: 1.25rem; /* gutter strip above the map for the cloud marker */
+  margin-block-start: 1.25rem; /* breathing room between toolbar and map stack */
   margin-inline: auto;
+}
+
+.marker-gutter {
+  position: relative; /* the marker anchors here — never over map pixels */
+  block-size: 1rem; /* reserved strip: showing/hiding the marker shifts no layout */
 }
 
 .map-canvas {
@@ -82,7 +86,7 @@ output {
 
 .cloud-marker {
   position: absolute;
-  inset-block-start: 0;
+  inset-block-end: 2px; /* tip hovers just above the canvas top edge, never on it */
   transform: translateX(
     -50%
   ); /* tip marks the storm front, centered on its column */

@@ -118,6 +118,14 @@ function pendingFrameId(): number {
   return Math.min(...ids);
 }
 
+function markerLeft(): string | null {
+  const marker = screen.queryByTestId('cloud-marker');
+  if (!marker) {
+    return null; // no marker rendered — hidden before the first step, or in Instant mode
+  }
+  return marker.style.left;
+}
+
 beforeEach(() => {
   putCalls = [];
   liveFrames.clear();
@@ -354,4 +362,128 @@ test('the sea-level slider updates its readout and repaints the finished map', (
   expect(
     putCalls.slice(-1).map((call) => [call.dirtyX, call.dirtyWidth]),
   ).toEqual([[null, null]]);
+});
+
+test('switching to Instant after playback frames hides the marker immediately', async () => {
+  render(<App />);
+  const user = userEvent.setup();
+
+  await user.selectOptions(
+    screen.getByLabelText<HTMLSelectElement>('Map size'),
+    '64',
+  );
+  expect(screen.queryByTestId('cloud-marker')).toBeNull(); // Instant never shows a marker
+
+  await user.click(screen.getByLabelText<HTMLInputElement>('Real-time'));
+  drive(0); // baseline frame — reveals nothing yet
+  drive(10); // column 0 due — the marker appears mid-playback
+  expect(markerLeft()).toBe('0.78125%'); // (0 + 0.5) / 64 across the map
+
+  await user.click(screen.getByLabelText<HTMLInputElement>('Instant'));
+
+  expect(screen.queryByTestId('cloud-marker')).toBeNull(); // gone the moment Instant is chosen
+  expect(
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Replay' }),
+  ).toBeDisabled();
+  expect(liveFrames.size).toBe(0); // no playback frames survive the switch
+});
+
+type RestartTrigger = {
+  readonly name: string; // interpolates into the test title
+  readonly widthAfter: number; // canvas width once the trigger lands
+  readonly apply: () => void | Promise<void>;
+};
+
+const restartTriggers: readonly RestartTrigger[] = [
+  {
+    name: 'seed',
+    widthAfter: 64, // same world width; only the terrain changes
+    apply: () => {
+      fireEvent.change(screen.getByLabelText<HTMLInputElement>('Seed'), {
+        target: { value: '42' },
+      });
+    },
+  },
+  {
+    name: 'map size',
+    widthAfter: 128,
+    apply: async () => {
+      const user = userEvent.setup();
+      await user.selectOptions(
+        screen.getByLabelText<HTMLSelectElement>('Map size'),
+        '128',
+      );
+    },
+  },
+  {
+    name: 'sea level',
+    widthAfter: 64,
+    apply: () => {
+      fireEvent.change(screen.getByLabelText<HTMLInputElement>('Sea level'), {
+        target: { value: '50' },
+      });
+    },
+  },
+  {
+    name: 'dump rate',
+    widthAfter: 64,
+    apply: async () => {
+      const user = userEvent.setup();
+      await user.selectOptions(
+        screen.getByLabelText<HTMLSelectElement>('Dump rate'),
+        '3',
+      );
+    },
+  },
+  {
+    name: 'Replay',
+    widthAfter: 64,
+    apply: async () => {
+      const user = userEvent.setup();
+      await user.click(
+        screen.getByRole<HTMLButtonElement>('button', { name: 'Replay' }),
+      );
+    },
+  },
+];
+
+test.each(restartTriggers)(
+  'the $name restart hides the marker until the first new column arrives',
+  async ({ widthAfter, apply }) => {
+    render(<App />);
+    const user = userEvent.setup();
+
+    await user.selectOptions(
+      screen.getByLabelText<HTMLSelectElement>('Map size'),
+      '64',
+    );
+    await user.click(screen.getByLabelText<HTMLInputElement>('Real-time'));
+    drive(0); // baseline — nothing revealed yet
+    drive(30); // columns 0–2 due in one frame; the marker parks on column 2
+    expect(markerLeft()).toBe('3.90625%'); // (2 + 0.5) / 64 across the map
+
+    await apply();
+
+    expect(screen.queryByTestId('cloud-marker')).toBeNull(); // hidden the instant playback restarts
+    drive(0); // baseline of the restarted playback — nothing revealed
+    expect(screen.queryByTestId('cloud-marker')).toBeNull();
+    drive(10); // first column of the new run lands back at the left edge
+    expect(markerLeft()).toBe(`${String((0.5 / widthAfter) * 100)}%`);
+  },
+);
+
+test('the marker stays on the final column when playback finishes', async () => {
+  render(<App />);
+  const user = userEvent.setup();
+
+  await user.selectOptions(
+    screen.getByLabelText<HTMLSelectElement>('Map size'),
+    '64',
+  );
+  await user.click(screen.getByLabelText<HTMLInputElement>('Real-time'));
+
+  drive(0); // baseline — nothing revealed yet
+  drive(640); // a whole minute of accumulated time runs playback to the last column
+  expect(markerLeft()).toBe('99.2188%'); // (63 + 0.5) / 64 = 99.21875%, which jsdom serializes to six significant digits
+  expect(liveFrames.size).toBe(0); // playback stopped itself at the final column
 });

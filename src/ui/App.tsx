@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 import { dryRgb, waterRgb, wetRgb } from '../core/colors';
 import { generateHeights } from '../core/terrain';
@@ -53,6 +53,8 @@ export function App(): ReactElement {
   const [seed, setSeed] = useState(drawSeed);
   const [draft, setDraft] = useState(() => String(seed));
   const [seedError, setSeedError] = useState(false);
+  // Stable per instance so aria-describedby resolves to this alert while it is shown.
+  const seedErrorId = useId();
   const [mode, setMode] = useState<PlaybackMode>('instant');
   const [size, setSize] = useState<MapSize>(defaultMapSize);
   const [seaLevel, setSeaLevel] = useState<number>(defaultSeaLevel);
@@ -140,6 +142,8 @@ export function App(): ReactElement {
             <input
               type="text"
               inputMode="numeric"
+              aria-invalid={seedError || undefined}
+              aria-describedby={seedError ? seedErrorId : undefined}
               value={draft}
               onChange={(event) => {
                 const text = event.target.value;
@@ -211,6 +215,7 @@ export function App(): ReactElement {
 
         {seedError && (
           <p
+            id={seedErrorId}
             className="seed-error"
             role="alert"
           >

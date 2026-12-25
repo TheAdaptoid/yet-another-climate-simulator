@@ -302,6 +302,62 @@ test('Regenerate redraws a zero draw — seeds start at 1', async () => {
   expect(screen.getByTestId('seed-readout')).toHaveTextContent(/^5$/);
 });
 
+test('an invalid draft marks the seed field aria-invalid and links it to the alert', () => {
+  render(<App />);
+  const field = screen.getByLabelText<HTMLInputElement>('Seed');
+
+  expect(field.getAttribute('aria-invalid')).toBeNull(); // clean at boot — no stale association
+  expect(field.getAttribute('aria-describedby')).toBeNull();
+
+  fireEvent.change(field, { target: { value: 'abc' } });
+  expect(field).toHaveAttribute('aria-invalid', 'true'); // announced as an invalid field
+  const alert = screen.getByRole('alert');
+  expect(field.getAttribute('aria-describedby')).toBe(alert.id); // points at the visible error
+  expect(screen.getByTestId('seed-readout')).toHaveTextContent(/^7$/); // world untouched by the marking
+
+  fireEvent.change(field, { target: { value: '42' } }); // valid again — both clear together
+  expect(field.getAttribute('aria-invalid')).toBeNull();
+  expect(field.getAttribute('aria-describedby')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('Regenerate clears aria-invalid and the description link', async () => {
+  stubCrypto([7, 12_345]); // boot draw, then the Regenerate draw
+  render(<App />);
+  const user = userEvent.setup();
+  const field = screen.getByLabelText<HTMLInputElement>('Seed');
+
+  fireEvent.change(field, { target: { value: 'abc' } });
+  expect(field).toHaveAttribute('aria-invalid', 'true');
+  expect(field.getAttribute('aria-describedby')).toBe(
+    screen.getByRole('alert').id,
+  );
+
+  await user.click(
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Regenerate' }),
+  );
+  expect(field.value).toBe('12345'); // fresh valid draft fills the field
+  expect(field.getAttribute('aria-invalid')).toBeNull(); // invalid state cleared by the override
+  expect(field.getAttribute('aria-describedby')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('kept-invalid typing keeps one alert element and one stable link', () => {
+  render(<App />);
+  const field = screen.getByLabelText<HTMLInputElement>('Seed');
+
+  fireEvent.change(field, { target: { value: 'abc' } });
+  const firstAlert = screen.getByRole('alert'); // role="alert" announces on mount — exactly once here
+  expect(firstAlert.id).not.toBe(''); // a real id — an empty one silently breaks the describedby link
+
+  fireEvent.change(field, { target: { value: 'abcdef' } }); // still invalid — no re-announce churn
+  fireEvent.change(field, { target: { value: '0' } }); // below minSeed — still the same alert node
+
+  expect(screen.getAllByRole('alert')).toHaveLength(1); // one alert only, never stacked copies
+  expect(screen.getByRole('alert')).toBe(firstAlert); // React kept the same element across keystrokes
+  expect(field.getAttribute('aria-describedby')).toBe(firstAlert.id); // the link stays pointed at it
+});
+
 test('Real-time enables Replay, repaints on parameter change, and switching back disables it', async () => {
   render(<App />);
   const user = userEvent.setup();

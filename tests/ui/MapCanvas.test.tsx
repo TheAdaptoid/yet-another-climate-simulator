@@ -92,10 +92,16 @@ function drive(ts: number): void {
   });
 }
 
-function buildHeights(): Uint8Array {
-  const heights = new Uint8Array(testWidth * testWidth);
-  for (let r = 0; r < testWidth; r++) {
-    heights.set(rowPattern, r * testWidth); // every row identical
+function buildHeights(width = testWidth): Uint8Array {
+  const heights = new Uint8Array(width * width);
+  for (let r = 0; r < width; r++) {
+    // same rising-land rows at any width — the pattern cycles to fill wider worlds
+    let offset = 0;
+    while (offset < width) {
+      const take = Math.min(rowPattern.length, width - offset);
+      heights.set(rowPattern.slice(0, take), r * width + offset);
+      offset += take;
+    }
   }
   return heights;
 }
@@ -305,4 +311,149 @@ test('the cloud marker lives in a reserved gutter strip above the canvas', () =>
   drive(10); // column 0 due — the marker appears
   const gutter = screen.getByTestId('marker-gutter');
   expect(within(gutter).getByTestId('cloud-marker')).toBeDefined(); // the SVG sits inside the gutter, never over map pixels
+});
+
+test('the canvas exposes an image role with a plain-language name', () => {
+  stubCanvasContext(true);
+  captureFrames();
+  render(
+    <MapCanvas
+      width={testWidth}
+      heights={buildHeights()}
+      seaLevel={seaLevel}
+      dumpRate={dumpRate}
+      mode="instant"
+    />,
+  );
+
+  const canvas = screen.getByTestId<HTMLCanvasElement>('map-canvas');
+  expect(canvas).toHaveAttribute('role', 'img'); // announced as an image, not a blank graphic
+  expect(canvas.getAttribute('aria-label')).toBe('Rainfall map'); // short name for assistive tech
+});
+
+test('the description explains white water and the red-to-blue rainfall ramp', () => {
+  stubCanvasContext(true);
+  captureFrames();
+  render(
+    <MapCanvas
+      width={testWidth}
+      heights={buildHeights()}
+      seaLevel={seaLevel}
+      dumpRate={dumpRate}
+      mode="instant"
+    />,
+  );
+
+  const text = screen.getByTestId('map-description').textContent;
+  expect(text).toContain('White is water'); // water reads as white, in words not color alone
+  expect(text).toMatch(/red.*blue/); // ramp order: dry red → wet blue
+  expect(text).toContain('this run'); // blue anchors to this simulation's maximum
+  expect(text).toMatch(/not an absolute scale/); // caveat against misreading the ramp as absolute rainfall
+});
+
+test('the description names the map size and follows it when width changes', () => {
+  stubCanvasContext(true);
+  captureFrames();
+  const { rerender } = render(
+    <MapCanvas
+      width={testWidth}
+      heights={buildHeights()}
+      seaLevel={seaLevel}
+      dumpRate={dumpRate}
+      mode="instant"
+    />,
+  );
+
+  expect(screen.getByTestId('map-description').textContent).toContain(
+    `${String(testWidth)}-by-${String(testWidth)}`,
+  );
+
+  rerender(
+    <MapCanvas
+      width={8}
+      heights={buildHeights(8)}
+      seaLevel={seaLevel}
+      dumpRate={dumpRate}
+      mode="instant"
+    />,
+  );
+  expect(screen.getByTestId('map-description').textContent).toContain(
+    '8-by-8', // the new size, not a stale one
+  );
+});
+
+test('the description states how the map paints for each playback mode', () => {
+  stubCanvasContext(true);
+  captureFrames();
+  const { rerender } = render(
+    <MapCanvas
+      width={testWidth}
+      heights={buildHeights()}
+      seaLevel={seaLevel}
+      dumpRate={dumpRate}
+      mode="instant"
+    />,
+  );
+
+  expect(screen.getByTestId('map-description').textContent).toContain(
+    'Painted instantly',
+  );
+
+  rerender(
+    <MapCanvas
+      width={testWidth}
+      heights={buildHeights()}
+      seaLevel={seaLevel}
+      dumpRate={dumpRate}
+      mode="realtime"
+    />,
+  );
+  expect(screen.getByTestId('map-description').textContent).toContain(
+    'Revealed over time as the storm sweeps left to right',
+  );
+});
+
+test('the canvas is associated with its description through aria-describedby', () => {
+  stubCanvasContext(true);
+  captureFrames();
+  render(
+    <MapCanvas
+      width={testWidth}
+      heights={buildHeights()}
+      seaLevel={seaLevel}
+      dumpRate={dumpRate}
+      mode="instant"
+    />,
+  );
+
+  const description = screen.getByTestId('map-description');
+  const canvas = screen.getByTestId<HTMLCanvasElement>('map-canvas');
+  expect(description.id).not.toBe(''); // a real id — an empty one silently breaks the association
+  expect(canvas.getAttribute('aria-describedby')).toBe(description.id); // points at exactly this description
+});
+
+test('playback frames make no live announcements', () => {
+  stubCanvasContext(true);
+  captureFrames();
+  render(
+    <MapCanvas
+      width={testWidth}
+      heights={buildHeights()}
+      seaLevel={seaLevel}
+      dumpRate={dumpRate}
+      mode="realtime"
+    />,
+  );
+
+  const canvas = screen.getByTestId<HTMLCanvasElement>('map-canvas');
+  const description = screen.getByTestId('map-description');
+  const before = description.textContent;
+
+  drive(0); // baseline frame — reveals nothing yet
+  drive(10); // column 0 due — playback is genuinely running here
+  expect(markerLeft()).toBe('12.5%'); // sanity: frames advanced before we assert silence
+
+  expect(canvas.getAttribute('aria-live')).toBeNull(); // no live region on the canvas
+  expect(description.getAttribute('aria-live')).toBeNull(); // nor on its description
+  expect(description.textContent).toBe(before); // nothing republished as columns arrive
 });

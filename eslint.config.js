@@ -131,6 +131,13 @@ export default defineConfig(
   {
     files: ['src/**/*.tsx'],
     extends: [accessibility.flatConfigs.strict, reactRefresh.configs.vite],
+    rules: {
+      // role="img" on the rainfall canvas is the accessible-image pattern for painted graphics; this fork treats a bare canvas as interactive, so allow exactly that pairing.
+      'jsx-a11y/no-interactive-element-to-noninteractive-role': [
+        'error',
+        { canvas: ['img'] },
+      ],
+    },
   },
   {
     files: ['tests/**/*.test.{ts,tsx}'],

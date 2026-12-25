@@ -537,3 +537,39 @@ test('the marker stays on the final column when playback finishes', async () => 
   expect(markerLeft()).toBe('99.2188%'); // (63 + 0.5) / 64 = 99.21875%, which jsdom serializes to six significant digits
   expect(liveFrames.size).toBe(0); // playback stopped itself at the final column
 });
+
+test('the canvas description tracks the chosen map size', async () => {
+  render(<App />);
+  const user = userEvent.setup();
+
+  expect(screen.getByTestId('map-description').textContent).toContain(
+    '1024-by-1024', // defaultMapSize wired into the accessible text
+  );
+
+  await user.selectOptions(
+    screen.getByLabelText<HTMLSelectElement>('Map size'),
+    '64',
+  );
+  expect(screen.getByTestId('map-description').textContent).toContain(
+    '64-by-64', // the new size replaces the old one
+  );
+});
+
+test('the canvas description tracks the playback mode', async () => {
+  render(<App />);
+  const user = userEvent.setup();
+
+  expect(screen.getByTestId('map-description').textContent).toContain(
+    'Painted instantly', // boot mode is Instant
+  );
+
+  await user.click(screen.getByLabelText<HTMLInputElement>('Real-time'));
+  expect(screen.getByTestId('map-description').textContent).toContain(
+    'Revealed over time as the storm sweeps left to right',
+  );
+
+  await user.click(screen.getByLabelText<HTMLInputElement>('Instant'));
+  expect(screen.getByTestId('map-description').textContent).toContain(
+    'Painted instantly', // back again on switch
+  );
+});

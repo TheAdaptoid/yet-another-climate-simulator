@@ -124,3 +124,13 @@ output {
     -50%
   ); /* tip marks the storm front, centered on its column */
 }
+
+.visually-hidden {
+  /* screen-reader-only text: collapses to a point without leaving layout flow */
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

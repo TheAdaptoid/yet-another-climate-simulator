@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 
 import { paintDryBuffer, paintRevealedBuffer } from '../core/colors';
 import { simulateSweep } from '../core/simulate';
@@ -24,6 +24,9 @@ export function MapCanvas({
 }: MapCanvasProps): ReactElement {
   // Hidden until the first playback step reveals a column; Instant never sets it.
   const [stormColumn, setStormColumn] = useState<number | null>(null);
+
+  // Stable per instance so aria-describedby always resolves to this canvas's description.
+  const descriptionId = useId();
 
   const attachCanvas = useCallback(
     (canvas: HTMLCanvasElement | null) => {
@@ -104,7 +107,17 @@ export function MapCanvas({
         height={width}
         data-testid="map-canvas"
         className="map-canvas"
+        role="img"
+        aria-label="Rainfall map"
+        aria-describedby={descriptionId}
       />
+      <p
+        id={descriptionId}
+        className="visually-hidden"
+        data-testid="map-description"
+      >
+        {`${String(width)}-by-${String(width)}-cell rainfall map. White is water; land runs from red (dry) to blue (the most rain in this run — relative colors, not an absolute scale). ${mode === 'instant' ? 'Painted instantly.' : 'Revealed over time as the storm sweeps left to right.'}`}
+      </p>
     </div>
   );
 }

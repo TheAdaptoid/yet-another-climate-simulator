@@ -202,23 +202,6 @@ test('all-water fields do not scan or enqueue interior water cells', () => {
   expect(neighborCalls).toBe(0);
 });
 
-test('missing elevation samples default to land in the distance field', () => {
-  const width = 3;
-  const seasons = computeTemperature({
-    size: { width, height: 1 },
-    elevation: Float32Array.from([30]),
-    seaLevel: 30,
-    latitudeAtRow: () => 45,
-    neighbor: wrappedNeighbor(width, 1),
-  }).seasonalC;
-  const waterRange = Math.abs((seasons[0][0] ?? 0) - (seasons[1][0] ?? 0));
-  const missingCellRange = Math.abs(
-    (seasons[0][1] ?? 0) - (seasons[1][1] ?? 0),
-  );
-
-  expect(missingCellRange).toBeGreaterThan(waterRange);
-});
-
 test('small degenerate grids return finite seasonal fields', () => {
   for (const [width, height] of [
     [1, 1],

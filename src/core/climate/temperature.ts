@@ -26,15 +26,6 @@ const calibration = {
   negligibleExponential: 0.001,
 } as const;
 
-function readCell(
-  field: Float32Array | Int32Array,
-  index: number,
-  fallback: number,
-): number {
-  const value = field[index];
-  return value ?? fallback;
-}
-
 function distanceLimit(width: number): number {
   const scale = Math.max(1, 0.04 * width);
   return Math.ceil(-scale * Math.log(calibration.negligibleExponential));
@@ -46,11 +37,9 @@ function waterDistances(input: TemperatureInput, limit: number): Int32Array {
   const distances = new Int32Array(length);
   distances.fill(limit);
   const queue: number[] = [];
-  // Missing fixture samples default to land; production boundaries validate lengths.
-  const missingElevation = input.seaLevel + 1;
 
   for (let index = 0; index < length; index++) {
-    if (readCell(input.elevation, index, missingElevation) <= input.seaLevel) {
+    if (Number(input.elevation[index]) <= input.seaLevel) {
       distances[index] = 0;
       const neighbors = [
         input.neighbor(index, -1, 0),
@@ -62,7 +51,7 @@ function waterDistances(input: TemperatureInput, limit: number): Int32Array {
         if (
           next >= 0 &&
           next < length &&
-          readCell(input.elevation, next, missingElevation) > input.seaLevel
+          Number(input.elevation[next]) > input.seaLevel
         ) {
           queue.push(index);
           break;
@@ -72,7 +61,7 @@ function waterDistances(input: TemperatureInput, limit: number): Int32Array {
   }
 
   for (const index of queue) {
-    const nextDistance = readCell(distances, index, limit) + 1;
+    const nextDistance = Number(distances[index]) + 1;
     if (nextDistance >= limit) {
       continue;
     }
@@ -87,7 +76,7 @@ function waterDistances(input: TemperatureInput, limit: number): Int32Array {
       if (
         next >= 0 &&
         next < width * height &&
-        nextDistance < readCell(distances, next, limit)
+        nextDistance < Number(distances[next])
       ) {
         distances[next] = nextDistance;
         queue.push(next);
@@ -107,7 +96,7 @@ export function computeTemperature(input: TemperatureInput): TemperatureResult {
   let hasWater = false;
   let hasLand = false;
   for (let index = 0; index < length; index++) {
-    const value = readCell(input.elevation, index, input.seaLevel + 1);
+    const value = Number(input.elevation[index]);
     if (value <= input.seaLevel) {
       hasWater = true;
     } else {
@@ -129,12 +118,10 @@ export function computeTemperature(input: TemperatureInput): TemperatureResult {
     for (let x = 0; x < width; x++) {
       const index = y * width + x;
       const effectiveKm =
-        Math.max(
-          0,
-          readCell(input.elevation, index, input.seaLevel + 1) - input.seaLevel,
-        ) * calibration.effectiveKmPerElevationUnit;
+        Math.max(0, Number(input.elevation[index]) - input.seaLevel) *
+        calibration.effectiveKmPerElevationUnit;
       const meanC = latitudeMean - calibration.lapseRateCPerKm * effectiveKm;
-      const distance = distances ? readCell(distances, index, limit) : 0;
+      const distance = distances ? Number(distances[index]) : 0;
       let inlandFraction: number;
       if (!hasWater) {
         inlandFraction = 1;

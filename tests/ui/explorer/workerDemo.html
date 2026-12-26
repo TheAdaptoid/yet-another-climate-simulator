@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0"
+    />
+    <title>Cancellable worker fixture — 2048² transfer</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        background: #111713;
+        color: #e4e8df;
+      }
+
+      body {
+        box-sizing: border-box;
+        margin: 0;
+        min-height: 100vh;
+        padding: 40px;
+        background:
+          radial-gradient(ellipse at 80% 5%, #26372e 0, transparent 40%),
+          #111713;
+      }
+
+      main {
+        display: grid;
+        grid-template-columns: minmax(300px, 1fr) minmax(360px, 480px);
+        gap: 40px;
+        max-width: 1120px;
+        margin: 0 auto;
+      }
+
+      h1 {
+        max-width: 640px;
+        margin: 0;
+        font:
+          500 clamp(34px, 6vw, 62px) / 1.04 Georgia,
+          serif;
+        letter-spacing: -0.045em;
+      }
+
+      p {
+        color: #aab8ac;
+        line-height: 1.6;
+      }
+
+      button {
+        margin-top: 18px;
+        padding: 14px 18px;
+        border: 1px solid #c3e98d;
+        border-radius: 3px;
+        background: #c3e98d;
+        color: #151c13;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      button:disabled {
+        opacity: 0.55;
+        cursor: progress;
+      }
+
+      .card {
+        padding: 24px;
+        border: 1px solid #405045;
+        background: rgb(20 27 22 / 85%);
+      }
+
+      .eyebrow {
+        color: #c3e98d;
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      dl {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 11px 24px;
+        margin: 24px 0 0;
+      }
+
+      dt {
+        color: #9aab9e;
+      }
+
+      dd {
+        margin: 0;
+        text-align: right;
+      }
+
+      canvas {
+        display: block;
+        width: min(100%, 410px);
+        aspect-ratio: 1;
+        margin: 18px auto 0;
+        image-rendering: pixelated;
+        border: 1px solid #526152;
+        background: #101612;
+      }
+
+      #status {
+        min-height: 48px;
+        color: #d8e5c6;
+      }
+
+      #log {
+        min-height: 84px;
+        margin-top: 18px;
+        color: #9aab9e;
+        font-size: 12px;
+        line-height: 1.7;
+        white-space: pre-wrap;
+      }
+
+      @media (max-width: 760px) {
+        body {
+          padding: 24px;
+        }
+
+        main {
+          grid-template-columns: 1fr;
+          gap: 24px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section>
+        <p class="eyebrow">Workstream 14 · real worker fixture</p>
+        <h1>Replace the busy world, not the interface.</h1>
+        <p>
+          A and B each occupy a dedicated worker in a long synchronous fixture
+          loop. Their workers are terminated on supersession. C completes a 2048
+          × 2048 Float32 result and transfers its owned buffer back.
+        </p>
+        <button
+          id="run"
+          type="button"
+        >
+          Run fixture settings A → B → C
+        </button>
+        <p
+          id="status"
+          role="status"
+        >
+          Ready · main-thread heartbeat 0
+        </p>
+        <div
+          id="log"
+          aria-live="polite"
+        ></div>
+      </section>
+      <section
+        class="card"
+        aria-label="Worker output"
+      >
+        <div class="eyebrow">Accepted result · current job only</div>
+        <dl>
+          <dt>Settings</dt>
+          <dd id="settings">—</dd>
+          <dt>Field</dt>
+          <dd id="field">—</dd>
+          <dt>Worker factories</dt>
+          <dd id="workers">0</dd>
+          <dt>Heartbeat</dt>
+          <dd id="heartbeat">0</dd>
+        </dl>
+        <canvas
+          id="map"
+          width="256"
+          height="256"
+        ></canvas>
+      </section>
+    </main>
+    <script
+      type="module"
+      src="./workerDemo.js"
+    ></script>
+  </body>
+</html>

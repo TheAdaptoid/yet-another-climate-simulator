@@ -155,6 +155,28 @@ test('advances through expected pair directions and completes exactly', async ()
   expect(getState().progress).toBe(100);
   expect(getState().status).toBe('complete');
   expect(getState().frame).toEqual(frames[3]);
+  expect(source.closed).toBe(1);
+  expect(source.pulls).toBe(4);
+});
+
+test('completion closes the source once across restart and final close', async () => {
+  const completedSource = sequenceSource([frame(1, 1, 1), frame(1, -1, 2)]);
+  const replacement = sequenceSource([frame(1, 1, 3), frame(1, -1, 4)]);
+  const { controller, now } = harness(completedSource);
+  controller.play();
+  await flushPromises();
+  now.value = 500;
+  controller.tick();
+  await flushPromises();
+
+  expect(completedSource.closed).toBe(1);
+  expect(completedSource.pulls).toBe(2);
+  controller.restart(replacement);
+  controller.close();
+
+  expect(completedSource.closed).toBe(1);
+  expect(completedSource.pulls).toBe(2);
+  expect(replacement.closed).toBe(1);
 });
 
 test('pause preserves partial hold and resume uses only the remaining time', async () => {
@@ -266,6 +288,7 @@ test('early null is recoverable error and null after final expected frame comple
   await flushPromises();
   expect(early.getState().status).toBe('error');
   expect(early.getState().completed).toBe(1);
+  expect(earlySource.closed).toBe(1);
 
   const completeSource = sequenceSource([frame(1, 1, 1), frame(1, -1, 2)]);
   const complete = harness(completeSource);
@@ -279,6 +302,7 @@ test('early null is recoverable error and null after final expected frame comple
   await flushPromises();
   expect(complete.getState().status).toBe('complete');
   expect(complete.getState().completed).toBe(2);
+  expect(completeSource.closed).toBe(1);
 });
 
 test('restart aborts old pull and late result cannot replace current run', async () => {
@@ -339,6 +363,12 @@ test('rejected source pull publishes recoverable error', async () => {
   expect(getState().status).toBe('error');
   expect(getState().completed).toBe(0);
   expect(getState().error).toBe('fixture failure');
+  expect(source.closed).toBe(1);
+  controller.play();
+  controller.next();
+  await flushPromises();
+  expect(source.requests).toHaveLength(1);
+  expect(getState().status).toBe('error');
 });
 
 test('non-Error pull rejection is converted to readable error text', async () => {

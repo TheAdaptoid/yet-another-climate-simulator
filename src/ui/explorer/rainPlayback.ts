@@ -78,16 +78,20 @@ export function createRainPlayback(
     });
   }
 
-  function cancelPull(closeSource: boolean): void {
+  function closeSource(): void {
+    if (!sourceClosed) {
+      sourceClosed = true;
+      source.close();
+    }
+  }
+
+  function cancelPull(): void {
     generation++;
     abortController?.abort();
     abortController = null;
     inFlight = false;
     prefetched = null;
-    if (closeSource && !sourceClosed) {
-      sourceClosed = true;
-      source.close();
-    }
+    closeSource();
   }
 
   function expected(pair: number, direction: PlaybackDirection): boolean {
@@ -107,6 +111,7 @@ export function createRainPlayback(
     if (completed === total) {
       status = 'complete';
       playing = false;
+      closeSource();
     } else if (reducedMotion) {
       playing = false;
     }
@@ -119,11 +124,18 @@ export function createRainPlayback(
     error = message;
     playing = false;
     manualStepPending = false;
+    closeSource();
     publish();
   }
 
   function pullNext(): void {
-    if (closed || inFlight || prefetched || completed >= total) {
+    if (
+      closed ||
+      sourceClosed ||
+      inFlight ||
+      prefetched ||
+      completed >= total
+    ) {
       return;
     }
     inFlight = true;
@@ -192,7 +204,7 @@ export function createRainPlayback(
   }
 
   function play(): void {
-    if (closed || status === 'complete') {
+    if (closed || sourceClosed || status === 'complete') {
       return;
     }
     error = null;
@@ -246,7 +258,7 @@ export function createRainPlayback(
   }
 
   function next(): void {
-    if (closed || completed >= total || inFlight) {
+    if (closed || sourceClosed || completed >= total || inFlight) {
       return;
     }
     playing = false;
@@ -262,7 +274,7 @@ export function createRainPlayback(
     if (closed) {
       return;
     }
-    cancelPull(true);
+    cancelPull();
     source = nextSource;
     sourceClosed = false;
     frame = null;
@@ -284,7 +296,7 @@ export function createRainPlayback(
     if (closed) {
       return;
     }
-    cancelPull(true);
+    cancelPull();
     status = 'final';
     playing = false;
     manualStepPending = false;
@@ -354,7 +366,7 @@ export function createRainPlayback(
     if (closed) {
       return;
     }
-    cancelPull(true);
+    cancelPull();
     closed = true;
     playing = false;
   }

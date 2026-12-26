@@ -86,7 +86,10 @@ function selectArcSites(
     const tooClose = selected.some((other) => {
       const dx = wrappedDelta(other.x, site.x);
       const dy = site.y - other.y;
-      return Math.hypot(dx, dy) < spacing;
+      const alignment =
+        other.oceanwardDx * site.oceanwardDx +
+        other.oceanwardDy * site.oceanwardDy;
+      return Math.hypot(dx, dy) < spacing && alignment > 0.5;
     });
     if (!tooClose) {
       selected.push(site);

@@ -122,9 +122,12 @@ test('creates reproducible internally seeded hotspot relief across the seam', ()
       (value, index) => index % size.width === size.width - 1 && value > 20,
     ),
   ).toBe(true);
-  expect(first[9 * size.width + 10]).toBeGreaterThan(
-    first[9 * size.width + 30] ?? 0,
-  );
+  // The pinned first trail is horizontal at row 9: vent 0 is x=30, and
+  // vent 8 is x=10 after wrapping. Compare those same-trail endpoints.
+  const oldestTrackCell = 9 * size.width + 30;
+  const youngestTrackCell = 9 * size.width + 10;
+  expect(first[oldestTrackCell]).toBeCloseTo(20 + 16 * Math.exp(-8 / 2.5), 5);
+  expect(first[youngestTrackCell]).toBe(36);
 });
 
 test('returns an owned unchanged copy when both source types are disabled', () => {
@@ -172,6 +175,43 @@ test('thins nearby flat boundary samples by wrapped spatial distance', () => {
   });
 
   expect(result[8 * size.width + 12]).toBe(36);
+});
+
+test('preserves nearby hairpin limbs with different normals across a seam shift', () => {
+  const size = { width: 32, height: 24 };
+  const elevation = makeElevation(size.width, size.height, 24);
+  const firstSite = { x: 31, y: 12, oceanwardDx: 0, oceanwardDy: 1 };
+  const secondSite = { x: 0.5, y: 12, oceanwardDx: 0, oceanwardDy: -1 };
+  const sites = [firstSite, secondSite];
+  const original = applyVolcanism({
+    size,
+    seed: 14,
+    elevation,
+    subductionSites: sites,
+    wrappedDelta,
+    hotspotsEnabled: false,
+  });
+  const shifted = applyVolcanism({
+    size,
+    seed: 14,
+    elevation,
+    subductionSites: [
+      { ...firstSite, x: 2 },
+      { ...secondSite, x: 3.5 },
+    ],
+    wrappedDelta,
+    hotspotsEnabled: false,
+  });
+
+  expect(original[10 * size.width + 31]).toBeGreaterThan(24);
+  expect(original[14 * size.width + 1]).toBeGreaterThan(24);
+  for (let y = 0; y < size.height; y += 1) {
+    for (let x = 0; x < size.width; x += 1) {
+      expect(shifted[y * size.width + ((x + 3) % size.width)]).toBe(
+        original[y * size.width + x],
+      );
+    }
+  }
 });
 
 test('produces the same arc field regardless of flat site input order', () => {

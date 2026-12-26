@@ -48,6 +48,22 @@ test('keeps an already-owned exact view without copying', () => {
   expect(owned.transfer).toEqual([source.buffer]);
 });
 
+test('copies partial and shared views before claiming transfer ownership', () => {
+  const backing = new Float32Array([2, 3, 5]);
+  const view = backing.subarray(1);
+  const partial = ownFloat32Array(view, true);
+  expect(partial.value).not.toBe(view);
+  expect(Array.from(partial.value)).toEqual([3, 5]);
+  expect(partial.value.buffer).not.toBe(backing.buffer);
+
+  const shared = new Float32Array(new SharedArrayBuffer(8));
+  shared.set([8, 13]);
+  const independent = ownFloat32Array(shared, true);
+  expect(independent.value.buffer).toBeInstanceOf(ArrayBuffer);
+  expect(independent.value.buffer).not.toBe(shared.buffer);
+  expect(Array.from(independent.value)).toEqual([8, 13]);
+});
+
 test('replay frames keep exact pair and direction protocol values', () => {
   const frame: ReplayFrame = makeReplayFrame(3, -1, new Float32Array([7]));
 

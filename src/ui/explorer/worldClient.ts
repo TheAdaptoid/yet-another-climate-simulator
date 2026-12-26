@@ -28,7 +28,6 @@ type ActiveJob<TSettings, TFields> = {
   readonly kind: 'compute' | 'replay';
   readonly cleanup: () => void;
   readonly onProgress?: (stage: string) => void;
-  readonly onFrame?: (frame: ReplayFrame) => void;
   readonly onError?: (error: Error) => void;
   readonly resolveCompute?: (fields: TFields | undefined) => void;
   readonly rejectCompute?: (error: Error) => void;
@@ -38,6 +37,7 @@ type ActiveJob<TSettings, TFields> = {
   removeAbortListener: (() => void) | undefined;
   pendingPull: boolean;
   resultReceived: boolean;
+  resultFields: TFields | undefined;
   replayDone: boolean;
   sourceClosed: boolean;
   expectedPair: number;
@@ -49,7 +49,6 @@ type PendingJob<TSettings, TFields> = {
   readonly kind: 'compute' | 'replay';
   readonly settings: TSettings;
   readonly onProgress?: (stage: string) => void;
-  readonly onFrame?: (frame: ReplayFrame) => void;
   readonly onError?: (error: Error) => void;
   readonly resolveCompute?: (fields: TFields | undefined) => void;
   readonly rejectCompute?: (error: Error) => void;
@@ -65,12 +64,6 @@ export type WorldClient<TSettings, TFields> = {
     settings: TSettings,
     onError?: (error: Error) => void,
   ): Promise<ReplaySource | undefined>;
-  startReplay(
-    settings: TSettings,
-    onFrame: (frame: ReplayFrame) => void,
-    onError?: (error: Error) => void,
-  ): Promise<number | undefined>;
-  pullReplay(): void;
   cancel(): void;
   dispose(): void;
 };
@@ -146,9 +139,7 @@ export function createWorldClient<TSettings, TFields>(
 
   function failJob(job: ActiveJob<TSettings, TFields>, error: Error): void {
     closeJob(job, false);
-    if (!job.resultReceived) {
-      job.rejectCompute?.(error);
-    }
+    job.rejectCompute?.(error);
     job.resolveSource?.(undefined);
     if (job.pendingPull) {
       job.removeAbortListener?.();
@@ -221,7 +212,7 @@ export function createWorldClient<TSettings, TFields>(
     if (response.type === 'result') {
       if (job.kind === 'compute') {
         job.resultReceived = true;
-        job.resolveCompute?.(response.fields);
+        job.resultFields = response.fields;
       }
       return;
     }
@@ -251,7 +242,6 @@ export function createWorldClient<TSettings, TFields>(
         job.expectedDirection = 1;
         job.expectedPair++;
       }
-      job.onFrame?.(frame);
       return;
     }
     if (response.type === 'error') {
@@ -264,6 +254,7 @@ export function createWorldClient<TSettings, TFields>(
         return;
       }
       closeJob(job, true);
+      job.resolveCompute?.(job.resultFields);
       return;
     }
     job.replayDone = true;
@@ -316,7 +307,6 @@ export function createWorldClient<TSettings, TFields>(
       kind: job.kind,
       cleanup,
       ...(job.onProgress ? { onProgress: job.onProgress } : {}),
-      ...(job.onFrame ? { onFrame: job.onFrame } : {}),
       ...(job.onError ? { onError: job.onError } : {}),
       ...(job.resolveCompute ? { resolveCompute: job.resolveCompute } : {}),
       ...(job.rejectCompute ? { rejectCompute: job.rejectCompute } : {}),
@@ -326,6 +316,7 @@ export function createWorldClient<TSettings, TFields>(
       removeAbortListener: undefined,
       pendingPull: false,
       resultReceived: false,
+      resultFields: undefined,
       replayDone: false,
       sourceClosed: false,
       expectedPair: 1,
@@ -397,9 +388,8 @@ export function createWorldClient<TSettings, TFields>(
     });
   }
 
-  function requestReplay(
+  function openReplay(
     settings: TSettings,
-    onFrame?: (frame: ReplayFrame) => void,
     onError?: (error: Error) => void,
   ): Promise<ReplaySource | undefined> {
     return new Promise((resolve) => {
@@ -408,37 +398,10 @@ export function createWorldClient<TSettings, TFields>(
         id: sequence,
         kind: 'replay',
         settings,
-        ...(onFrame ? { onFrame } : {}),
         ...(onError ? { onError } : {}),
         resolveSource: resolve,
       });
     });
-  }
-
-  function openReplay(
-    settings: TSettings,
-    onError?: (error: Error) => void,
-  ): Promise<ReplaySource | undefined> {
-    return requestReplay(settings, undefined, onError);
-  }
-
-  async function startReplay(
-    settings: TSettings,
-    onFrame: (frame: ReplayFrame) => void,
-    onError?: (error: Error) => void,
-  ): Promise<number | undefined> {
-    const source = await requestReplay(settings, onFrame, onError);
-    return source?.id;
-  }
-
-  function pullReplay(): void {
-    if (active?.kind !== 'replay' || active.pendingPull) {
-      return;
-    }
-    const source = active;
-    void readReplay(source, new AbortController().signal).catch(
-      () => undefined,
-    );
   }
 
   function cancel(): void {
@@ -457,5 +420,5 @@ export function createWorldClient<TSettings, TFields>(
     availableWorker = undefined;
   }
 
-  return { compute, openReplay, startReplay, pullReplay, cancel, dispose };
+  return { compute, openReplay, cancel, dispose };
 }

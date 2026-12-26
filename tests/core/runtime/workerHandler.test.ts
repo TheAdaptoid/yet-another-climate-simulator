@@ -145,12 +145,19 @@ test('streams exactly one correctly ordered owned frame per pull', async () => {
   expect(posted.at(-1)?.message).toEqual({ type: 'complete', id: 4 });
 });
 
-test('copies a live replay accumulator before transferring its snapshot', async () => {
-  const { posted, port } = recorder();
+test('transfers an owned replay snapshot once and preserves the next frame', async () => {
+  const posted: Posted[] = [];
+  const port: Port = {
+    postMessage(message, transfer = []) {
+      const cloned = structuredClone({ message, transfer }, { transfer });
+      posted.push(cloned);
+    },
+  };
   const accumulator = new Float32Array([12, 24]);
-  const frames: ReplayFrame[] = [
-    { pair: 1, direction: 1, totalSoFar: accumulator },
-  ];
+  const first = makeReplayFrame(1, 1, accumulator);
+  accumulator[0] = 99;
+  const second = makeReplayFrame(1, -1, accumulator);
+  const frames: ReplayFrame[] = [first, second];
   const handler = createWorkerHandler<Settings, Fields>(port, {
     compute: () => ({ values: new Uint8Array(0) }),
     replay: () => frames[Symbol.iterator](),
@@ -160,19 +167,26 @@ test('copies a live replay accumulator before transferring its snapshot', async 
   handler({ type: 'start', id: 17, kind: 'replay', settings: { seed: 17 } });
   handler({ type: 'pull', id: 17 });
   await flush();
-  const response = posted.find(
-    ({ message }) => message.type === 'frame',
-  )?.message;
+  const firstSent = posted.find(({ message }) => message.type === 'frame');
 
-  if (response?.type !== 'frame') {
+  if (firstSent?.message.type !== 'frame') {
     throw new Error('Expected a replay frame');
   }
-  expect(response.totalSoFar).not.toBe(accumulator);
-  expect(response.totalSoFar.buffer).not.toBe(accumulator.buffer);
-  expect(accumulator).toEqual(new Float32Array([12, 24]));
-  expect(
-    posted.find(({ message }) => message.type === 'frame')?.transfer,
-  ).toEqual([response.totalSoFar.buffer]);
+  expect(first.totalSoFar.byteLength).toBe(0);
+  expect(Array.from(firstSent.message.totalSoFar)).toEqual([12, 24]);
+  expect(firstSent.transfer).toHaveLength(1);
+
+  handler({ type: 'pull', id: 17 });
+  await flush();
+  const frameMessages = posted.filter(
+    ({ message }) => message.type === 'frame',
+  );
+  const secondSent = frameMessages[1]?.message;
+  expect(secondSent).toMatchObject({ type: 'frame', pair: 1, direction: -1 });
+  if (secondSent?.type !== 'frame') {
+    throw new Error('Expected the next replay frame');
+  }
+  expect(Array.from(secondSent.totalSoFar)).toEqual([99, 24]);
 });
 
 test('duplicate pulls while a snapshot is pending do not advance twice', async () => {

@@ -102,6 +102,7 @@ test('coalesces same-turn settings requests to only the latest generic settings'
     id: 3,
     fields: { label: 'C', values: new Uint8Array([3]) },
   });
+  workers[0]?.emit({ type: 'complete', id: 3 });
   expect(await third).toMatchObject({ label: 'C' });
   client.dispose();
 });
@@ -126,6 +127,7 @@ test('replaces an active worker and ignores its late result by identity and id',
     id: 2,
     fields: { label: 'fresh', values: new Uint8Array([2]) },
   });
+  workers[1]?.emit({ type: 'complete', id: 2 });
 
   await expect(newResult).resolves.toMatchObject({ label: 'fresh' });
   client.dispose();
@@ -134,35 +136,54 @@ test('replaces an active worker and ignores its late result by identity and id',
 test('pulls replay frames on demand and preserves pair, direction, and values', async () => {
   const worker = new FakeWorker();
   const client = createWorldClient<string, Fields>(() => worker);
-  const onFrame = vi.fn();
-  const started = client.startReplay('fixture', onFrame);
+  const started = client.openReplay('fixture');
   await tick();
-  await expect(started).resolves.toBe(1);
+  const source = await started;
+  if (!source) {
+    throw new Error('Expected replay source');
+  }
 
-  client.pullReplay();
-  client.pullReplay();
+  const firstPull = source.pull(new AbortController().signal);
+  const duplicatePull = source.pull(new AbortController().signal);
   expect(worker.sent.filter((message) => message.type === 'pull')).toEqual([
     { type: 'pull', id: 1 },
   ]);
   const totalSoFar = new Float32Array([1, 4]);
   worker.emit({ type: 'frame', id: 1, pair: 1, direction: 1, totalSoFar });
-  expect(onFrame).toHaveBeenCalledWith({ pair: 1, direction: 1, totalSoFar });
+  await expect(firstPull).resolves.toEqual({
+    pair: 1,
+    direction: 1,
+    totalSoFar,
+  });
+  await expect(duplicatePull).resolves.toBeNull();
 
-  client.pullReplay();
+  const nextPull = source.pull(new AbortController().signal);
   expect(worker.sent.filter((message) => message.type === 'pull')).toHaveLength(
     2,
   );
+  source.close();
+  await expect(nextPull).resolves.toBeNull();
   client.dispose();
 });
 
 test('ignores unsolicited frames and responses with the wrong request id', async () => {
   const worker = new FakeWorker();
   const client = createWorldClient<string, Fields>(() => worker);
-  const onFrame = vi.fn();
-  const started = client.startReplay('fixture', onFrame);
+  const started = client.openReplay('fixture');
   await tick();
-  await started;
+  const source = await started;
+  if (!source) {
+    throw new Error('Expected replay source');
+  }
 
+  worker.emit({
+    type: 'frame',
+    id: 1,
+    pair: 1,
+    direction: 1,
+    totalSoFar: new Float32Array(1),
+  });
+  const pull = source.pull(new AbortController().signal);
   worker.emit({
     type: 'frame',
     id: 999,
@@ -177,7 +198,7 @@ test('ignores unsolicited frames and responses with the wrong request id', async
     direction: 1,
     totalSoFar: new Float32Array(1),
   });
-  expect(onFrame).not.toHaveBeenCalled();
+  await expect(pull).resolves.toMatchObject({ pair: 1, direction: 1 });
   client.dispose();
 });
 
@@ -185,10 +206,13 @@ test('reports out-of-order frames and messageerror as recoverable failures', asy
   const worker = new FakeWorker();
   const client = createWorldClient<string, Fields>(() => worker);
   const onError = vi.fn();
-  const started = client.startReplay('fixture', vi.fn(), onError);
+  const started = client.openReplay('fixture', onError);
   await tick();
-  await started;
-  client.pullReplay();
+  const source = await started;
+  if (!source) {
+    throw new Error('Expected replay source');
+  }
+  const pull = source.pull(new AbortController().signal);
   worker.emit({
     type: 'frame',
     id: 1,
@@ -200,6 +224,7 @@ test('reports out-of-order frames and messageerror as recoverable failures', asy
     new Error('World worker sent an out-of-order replay frame'),
   );
   expect(worker.terminated).toBe(true);
+  await expect(pull).rejects.toThrow('out-of-order replay frame');
 
   const secondWorker = new FakeWorker();
   const secondClient = createWorldClient<string, Fields>(() => secondWorker);
@@ -228,10 +253,10 @@ test('handles completion without a compute result and cancels pending requests',
   await expect(completed).resolves.toMatchObject({ label: 'done' });
 
   const pending = client.compute('pending');
-  const replaced = client.startReplay('replacement', vi.fn());
+  const replaced = client.openReplay('replacement');
   await tick();
   await expect(pending).resolves.toBeUndefined();
-  await expect(replaced).resolves.toBe(3);
+  await expect(replaced).resolves.toMatchObject({ id: 3 });
   client.cancel();
   expect(workers[0]?.terminated).toBe(true);
   client.cancel();
@@ -243,15 +268,19 @@ test('fails a replay pull that cannot be posted', async () => {
   const worker = new FakeWorker();
   const client = createWorldClient<string, Fields>(() => worker);
   const onError = vi.fn();
-  const started = client.startReplay('fixture', vi.fn(), onError);
+  const started = client.openReplay('fixture', onError);
   await tick();
-  await started;
+  const source = await started;
+  if (!source) {
+    throw new Error('Expected replay source');
+  }
   worker.throwOnPost = true;
 
-  client.pullReplay();
+  const pull = source.pull(new AbortController().signal);
 
   expect(onError).toHaveBeenCalledWith(new Error('post failed'));
   expect(worker.terminated).toBe(true);
+  await expect(pull).rejects.toThrow('post failed');
   client.dispose();
 });
 
@@ -333,6 +362,7 @@ test('does not surface stale worker errors after replacement', async () => {
     id: 2,
     fields: { label: 'latest', values: new Uint8Array(0) },
   });
+  workers[1]?.emit({ type: 'complete', id: 2 });
   await expect(latest).resolves.toMatchObject({ label: 'latest' });
   client.dispose();
 });
@@ -348,6 +378,7 @@ test('accepts generic cloneable results without concrete world imports', async (
     id: 1,
     fields: { label: 'typed', values: new Uint8Array([7]) },
   });
+  worker.emit({ type: 'complete', id: 1 });
   await expect(result).resolves.toEqual({
     label: 'typed',
     values: new Uint8Array([7]),
@@ -371,36 +402,40 @@ test('delivers progress for compute and ignores result or progress during replay
     id: 1,
     fields: { label: 'done', values: new Uint8Array(0) },
   });
+  workers[0]?.emit({ type: 'complete', id: 1 });
   await expect(result).resolves.toMatchObject({ label: 'done' });
   expect(progress).toHaveBeenCalledWith('terrain');
 
-  const onFrame = vi.fn();
-  const replay = client.startReplay('replay', onFrame);
+  const replay = client.openReplay('replay');
   await tick();
-  await replay;
-  workers[1]?.emit({ type: 'progress', id: 2, stage: 'ignored' });
-  workers[1]?.emit({
+  const source = await replay;
+  if (!source) {
+    throw new Error('Expected replay source');
+  }
+  workers[0]?.emit({ type: 'progress', id: 2, stage: 'ignored' });
+  workers[0]?.emit({
     type: 'result',
     id: 2,
     fields: { label: 'ignored', values: new Uint8Array(0) },
   });
-  client.pullReplay();
-  workers[1]?.emit({
+  const firstPull = source.pull(new AbortController().signal);
+  workers[0]?.emit({
     type: 'frame',
     id: 2,
     pair: 1,
     direction: 1,
     totalSoFar: new Float32Array([1]),
   });
-  client.pullReplay();
-  workers[1]?.emit({
+  await expect(firstPull).resolves.toMatchObject({ pair: 1, direction: 1 });
+  const secondPull = source.pull(new AbortController().signal);
+  workers[0]?.emit({
     type: 'frame',
     id: 2,
     pair: 1,
     direction: -1,
     totalSoFar: new Float32Array([2]),
   });
-  expect(onFrame).toHaveBeenCalledTimes(2);
+  await expect(secondPull).resolves.toMatchObject({ pair: 1, direction: -1 });
   client.dispose();
 });
 
@@ -410,9 +445,7 @@ test('does not start requests after disposal', async () => {
   client.dispose();
 
   await expect(client.compute('after-dispose')).resolves.toBeUndefined();
-  await expect(
-    client.startReplay('after-dispose', vi.fn()),
-  ).resolves.toBeUndefined();
+  await expect(client.openReplay('after-dispose')).resolves.toBeUndefined();
   expect(worker.sent).toHaveLength(0);
 });
 
@@ -430,8 +463,8 @@ test('reuses one healthy worker across completed sequential compute jobs', async
     id: 1,
     fields: { label: 'A', values: new Uint8Array([1]) },
   });
-  await expect(first).resolves.toMatchObject({ label: 'A' });
   workers[0]?.emit({ type: 'complete', id: 1 });
+  await expect(first).resolves.toMatchObject({ label: 'A' });
 
   const second = client.compute('B');
   await tick();
@@ -449,8 +482,50 @@ test('reuses one healthy worker across completed sequential compute jobs', async
     id: 2,
     fields: { label: 'B', values: new Uint8Array([2]) },
   });
-  await expect(second).resolves.toMatchObject({ label: 'B' });
   workers[0]?.emit({ type: 'complete', id: 2 });
+  await expect(second).resolves.toMatchObject({ label: 'B' });
+  client.dispose();
+});
+
+test('resolves compute only after completion so awaited jobs reuse the worker', async () => {
+  const workers: FakeWorker[] = [];
+  const client = createWorldClient<string, Fields>(() => {
+    const worker = new FakeWorker();
+    workers.push(worker);
+    return worker;
+  });
+  const first = client.compute('A');
+  await tick();
+
+  workers[0]?.emit({
+    type: 'result',
+    id: 1,
+    fields: { label: 'A', values: new Uint8Array([1]) },
+  });
+  setTimeout(() => {
+    workers[0]?.emit({ type: 'complete', id: 1 });
+  }, 0);
+  await expect(first).resolves.toMatchObject({ label: 'A' });
+  expect(workers).toHaveLength(1);
+
+  const second = client.compute('B');
+  await tick();
+  expect(workers).toHaveLength(1);
+  expect(workers[0]?.terminated).toBe(false);
+  expect(workers[0]?.sent.at(-1)).toEqual({
+    type: 'start',
+    id: 2,
+    kind: 'compute',
+    settings: 'B',
+  });
+
+  workers[0]?.emit({
+    type: 'result',
+    id: 2,
+    fields: { label: 'B', values: new Uint8Array([2]) },
+  });
+  workers[0]?.emit({ type: 'complete', id: 2 });
+  await expect(second).resolves.toMatchObject({ label: 'B' });
   client.dispose();
 });
 
@@ -466,7 +541,7 @@ test('rejects a compute that completes without a result', async () => {
   client.dispose();
 });
 
-test('worker faults after a result do not reject the settled compute promise', async () => {
+test('worker faults after a result but before completion reject compute', async () => {
   const worker = new FakeWorker();
   const client = createWorldClient<string, Fields>(() => worker);
   const result = client.compute('result-then-error');
@@ -476,9 +551,9 @@ test('worker faults after a result do not reject the settled compute promise', a
     id: 1,
     fields: { label: 'result', values: new Uint8Array(1) },
   });
-  await expect(result).resolves.toMatchObject({ label: 'result' });
   worker.emitError('error');
 
+  await expect(result).rejects.toThrow('World worker failed');
   expect(worker.terminated).toBe(true);
   client.dispose();
 });
@@ -567,6 +642,7 @@ test('aborting a pull settles it, and closing an old source cannot cancel replac
     id: 2,
     fields: { label: 'latest', values: new Uint8Array([9]) },
   });
+  workers[1]?.emit({ type: 'complete', id: 2 });
   await expect(latest).resolves.toMatchObject({ label: 'latest' });
   client.dispose();
 });
@@ -592,6 +668,7 @@ test('a superseded replay source cannot pull from or close its replacement', asy
     id: 2,
     fields: { label: 'replacement', values: new Uint8Array(1) },
   });
+  workers[1]?.emit({ type: 'complete', id: 2 });
   await expect(result).resolves.toMatchObject({ label: 'replacement' });
   client.dispose();
 });

@@ -106,6 +106,8 @@ export function makeReplayFrame(
   return {
     pair,
     direction,
+    // Runners can transfer this full owned buffer directly. Borrowed, shared,
+    // or partial views are copied here so their source remains valid.
     totalSoFar: ownFloat32Array(totalSoFar, false).value,
   };
 }

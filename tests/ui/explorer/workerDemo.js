@@ -65,13 +65,13 @@ async function runFixture() {
     label: 'A · seed 17',
     seed: 17,
     width: 2048,
-    iterations: 140_000_000,
+    iterations: 420_000_000,
   };
   const settingsB = {
     label: 'B · seed 41',
     seed: 41,
     width: 2048,
-    iterations: 140_000_000,
+    iterations: 420_000_000,
   };
   const settingsC = {
     label: 'C · seed 73',
@@ -83,12 +83,12 @@ async function runFixture() {
   const resultA = client.compute(settingsA, (stage) => {
     status.textContent = `${stage} · heartbeat ${heartbeat}`;
   });
-  await delay(90);
+  await delay(300);
   const resultB = client.compute(settingsB, (stage) => {
     status.textContent = `${stage} · heartbeat ${heartbeat}`;
   });
   line('A superseded while its synchronous worker loop was active.');
-  await delay(90);
+  await delay(300);
   const resultC = client.compute(settingsC, (stage) => {
     status.textContent = `${stage} · heartbeat ${heartbeat}`;
   });

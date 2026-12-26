@@ -125,7 +125,7 @@ export function createWorkerHandler<TSettings, TFields>(
       ) {
         throw new Error('Replay frame order is invalid');
       }
-      const owned = ownFloat32Array(frame.totalSoFar, false);
+      const owned = ownFloat32Array(frame.totalSoFar, true);
       port.postMessage(
         {
           type: 'frame',

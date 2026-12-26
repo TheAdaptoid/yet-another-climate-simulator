@@ -51,7 +51,7 @@ function makeFields() {
     new Float32Array(count),
   ];
   rain[0].set([1, 2, 40, 0]);
-  rain[1].set([2, 3, 60, 0]);
+  rain[1].set([2, 3.000000238418579, 60, 0]);
   const climate: ClimateFields = { temperature, rain };
   const waterMask = new Uint8Array(count);
   waterMask.set([0, 0, 2, 1]);
@@ -204,7 +204,7 @@ describe('worldKey', () => {
 });
 
 describe('createWorldRunner', () => {
-  it('composes stages and calculates visible-land maximum combined rainfall', () => {
+  it('composes stages and returns display-ready temperature and rainfall', () => {
     const log: string[] = [];
     const fields = makeFields();
     const runner = createWorldRunner(makeStages(log, fields));
@@ -223,17 +223,28 @@ describe('createWorldRunner', () => {
     expect(actual.elevation.slice(0, 4)).toEqual(
       new Float32Array([50, 50, 50, 50]),
     );
-    expect(actual.temperature[0].slice(0, 4)).toEqual(
-      new Float32Array([20, 20, 20, 20]),
+    expect(actual.temperature.slice(0, 4)).toEqual(
+      new Float32Array([15, 15, 15, 15]),
     );
-    expect(actual.rain[0].slice(0, 4)).toEqual(new Float32Array([1, 2, 40, 0]));
-    expect(actual.rain[1].slice(0, 4)).toEqual(new Float32Array([2, 3, 60, 0]));
+    expect(actual.rainfall.slice(0, 4)).toEqual(
+      new Float32Array([3, 5, 100, 0]),
+    );
     expect(actual.waterMask.slice(0, 4)).toEqual(new Uint8Array([0, 0, 2, 1]));
     expect(actual.biomeIds.slice(0, 4)).toEqual(new Uint8Array([7, 7, 7, 7]));
-    expect(actual.maximumLandRain).toBe(5);
     expect(actual.passes).toBe(5);
     expect(actual.width).toBe(64);
     expect(actual.height).toBe(64);
+  });
+
+  it('uses the stored Float32 rainfall on visible land for the replay scale', () => {
+    const fields = makeFields();
+    const actual = createWorldRunner(makeStages([], fields))(
+      settings(),
+      () => undefined,
+    );
+
+    // 2 + the next Float32 value above 3 rounds to 5 in a replay snapshot.
+    expect(actual.maximumLandRain).toBe(5);
   });
 
   it('returns zero visible-land rainfall maximum when every cell is water', () => {
@@ -246,7 +257,7 @@ describe('createWorldRunner', () => {
     expect(actual.maximumLandRain).toBe(0);
   });
 
-  it('rejects rainfall fields that do not align with the final water mask', () => {
+  it('rejects seasonal fields that do not align with the final water mask', () => {
     const fields = makeFields();
     const shorterWarmRain: ClimateFields = {
       ...fields.climate,
@@ -255,6 +266,10 @@ describe('createWorldRunner', () => {
     const shorterCoolRain: ClimateFields = {
       ...fields.climate,
       rain: [fields.climate.rain[0], new Float32Array(1)],
+    };
+    const shorterTemperature: ClimateFields = {
+      ...fields.climate,
+      temperature: [new Float32Array(1), fields.climate.temperature[1]],
     };
     const stages = makeStages([], fields);
 
@@ -269,6 +284,11 @@ describe('createWorldRunner', () => {
         settings(),
         () => undefined,
       ),
+    ).toThrow(RangeError);
+    expect(() =>
+      createWorldRunner(
+        makeStages([], { ...fields, climate: shorterTemperature }),
+      )(settings(), () => undefined),
     ).toThrow(RangeError);
   });
 

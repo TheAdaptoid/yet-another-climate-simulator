@@ -31,8 +31,6 @@ export type ClimateFields = {
   readonly rain: SeasonPair<Float32Array>;
 };
 
-export type FinalRainfall = ClimateFields['rain'];
-
 export type WaterBalanceFields = {
   readonly waterMask: Uint8Array;
   readonly soilWetness: Float32Array;
@@ -45,8 +43,10 @@ export type ExplorerWorld = {
   readonly width: number;
   readonly height: number;
   readonly elevation: Float32Array;
-  readonly temperature: SeasonPair<Float32Array>;
-  readonly rain: FinalRainfall;
+  /** Mean of the two representative seasonal temperatures, in degrees Celsius. */
+  readonly temperature: Float32Array;
+  /** Total delivered rain across both seasons, in model water units. */
+  readonly rainfall: Float32Array;
   readonly waterMask: Uint8Array;
   readonly biomeIds: Uint8Array;
   readonly maximumLandRain: number;
@@ -152,25 +152,39 @@ export function worldKey(settings: WorldSettings): string {
   ]);
 }
 
-function maximumVisibleLandRain(
-  rain: FinalRainfall,
+function assembleDisplayClimate(
+  climate: ClimateFields,
   waterMask: Uint8Array,
-): number {
+): Pick<ExplorerWorld, 'temperature' | 'rainfall' | 'maximumLandRain'> {
+  const count = waterMask.length;
+  const [warmTemperature, coolTemperature] = climate.temperature;
+  const [warmRain, coolRain] = climate.rain;
   if (
-    rain[0].length !== waterMask.length ||
-    rain[1].length !== waterMask.length
+    [warmTemperature, coolTemperature, warmRain, coolRain].some(
+      (field) => field.length !== count,
+    )
   ) {
-    throw new RangeError('Seasonal rainfall and water mask sizes must match.');
+    throw new RangeError(
+      'Seasonal climate fields must match the water mask size.',
+    );
   }
 
-  let maximum = 0;
-  for (let index = 0; index < waterMask.length; index += 1) {
+  const temperature = new Float32Array(count);
+  const rainfall = new Float32Array(count);
+  let maximumLandRain = 0;
+  for (let index = 0; index < count; index += 1) {
+    temperature[index] =
+      (Number(warmTemperature[index]) + Number(coolTemperature[index])) / 2;
+    // Match the Float32 sum stored in cumulative replay snapshots.
+    const total = Math.fround(
+      Number(warmRain[index]) + Number(coolRain[index]),
+    );
+    rainfall[index] = total;
     if (waterMask[index] === 0) {
-      const total = Number(rain[0][index]) + Number(rain[1][index]);
-      maximum = Math.max(maximum, total);
+      maximumLandRain = Math.max(maximumLandRain, total);
     }
   }
-  return maximum;
+  return { temperature, rainfall, maximumLandRain };
 }
 
 export function createWorldRunner(
@@ -222,11 +236,9 @@ export function createWorldRunner(
       width: normalized.width,
       height: normalized.height,
       elevation: relief.elevation,
-      temperature: climate.temperature,
-      rain: climate.rain,
+      ...assembleDisplayClimate(climate, water.waterMask),
       waterMask: water.waterMask,
       biomeIds: biomes.biomeIds,
-      maximumLandRain: maximumVisibleLandRain(climate.rain, water.waterMask),
       passes: normalized.passes,
     };
   };

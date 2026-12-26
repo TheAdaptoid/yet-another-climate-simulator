@@ -82,24 +82,26 @@ const biomeNames = [
 ] as const;
 const biomeColors: readonly string[] = [
   '#677B82',
-  '#DCEBF0',
-  '#A7B7A2',
-  '#826B57',
-  '#4F8070',
-  '#315E4A',
-  '#D8B46A',
-  '#B99B72',
-  '#B2A15D',
-  '#A5A85C',
-  '#C99C4A',
-  '#97744D',
-  '#426A51',
-  '#6A8957',
-  '#4D7952',
-  '#36705A',
-  '#2C8056',
-  '#1E7049',
+  '#A2B7F6',
+  '#DF1616',
+  '#F6F6A2',
+  '#F0A8AE',
+  '#7A16DF',
+  '#A2F6E8',
+  '#C2D025',
+  '#BE37A7',
+  '#DAE0B8',
+  '#719BD6',
+  '#D09725',
+  '#71D6D6',
+  '#EAD986',
+  '#F27D91',
+  '#A2DAF6',
+  '#8B1878',
+  '#A47DF2',
 ];
+const biomeRgb: readonly Rgb[] = biomeColors.map(parseHex);
+const fallbackBiomeRgb: Rgb = parseHex('#677B82');
 
 export function paintLayer(
   layer: LayerId,
@@ -107,6 +109,7 @@ export function paintLayer(
   scale: LayerScale,
 ): Uint8ClampedArray<ArrayBuffer> {
   const pixels = new Uint8ClampedArray(fields.width * fields.height * 4);
+  const [temperatureMin, temperatureMax] = temperatureBounds(scale);
   for (let i = 0; i < fields.width * fields.height; i++) {
     const offset = i * 4;
     const mask = readValue(fields.waterMask, i, 0);
@@ -122,8 +125,8 @@ export function paintLayer(
       case 'temperature':
         rgb = temperatureColor(
           readValue(fields.temperature, i, scale.temperatureMin),
-          temperatureBounds(scale)[0],
-          temperatureBounds(scale)[1],
+          temperatureMin,
+          temperatureMax,
         );
         break;
       case 'rainfall':
@@ -133,9 +136,7 @@ export function paintLayer(
         );
         break;
       case 'biomes':
-        rgb = parseHex(
-          biomeColors[readValue(fields.biomeIds, i, 0)] ?? '#677B82',
-        );
+        rgb = biomeRgb[readValue(fields.biomeIds, i, 0)] ?? fallbackBiomeRgb;
         break;
     }
     setPixel(pixels, offset, rgb);

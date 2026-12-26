@@ -9,6 +9,23 @@ import { buildLegend, paintLayer } from '../../../src/core/map/layers';
 
 const width = 6;
 const height = 3;
+const colorVisionMatrices: readonly (readonly (readonly number[])[])[] = [
+  [
+    [0.152286, 1.052583, -0.204868],
+    [0.114503, 0.786281, 0.099216],
+    [-0.003882, -0.048116, 1.051998],
+  ],
+  [
+    [0.367322, 0.860646, -0.227968],
+    [0.280085, 0.672501, 0.047413],
+    [-0.01182, 0.04294, 0.968881],
+  ],
+  [
+    [1.255528, -0.076749, -0.178779],
+    [-0.078411, 0.930809, 0.147602],
+    [0.004733, 0.691367, 0.3039],
+  ],
+];
 
 function makeFields(): LayerFields {
   return {
@@ -44,6 +61,50 @@ function makeScale(seaLevel = 30): LayerScale {
 
 function pixelAt(pixels: Uint8ClampedArray, index: number): number[] {
   return Array.from(pixels.slice(index * 4, index * 4 + 4));
+}
+
+function linearChannel(hex: string): number {
+  const encoded = Number.parseInt(hex, 16) / 255;
+  return encoded <= 0.04045
+    ? encoded / 12.92
+    : ((encoded + 0.055) / 1.055) ** 2.4;
+}
+
+function linearRgb(color: string): number[] {
+  return [1, 3, 5].map((offset) =>
+    linearChannel(color.slice(offset, offset + 2)),
+  );
+}
+
+function simulatedRgb(
+  color: string,
+  matrix: readonly (readonly number[])[],
+): number[] {
+  const rgb = linearRgb(color);
+  return matrix.map((row) =>
+    Math.max(
+      0,
+      Math.min(
+        1,
+        row.reduce(
+          (sum, coefficient, index) => sum + coefficient * (rgb[index] ?? 0),
+          0,
+        ),
+      ),
+    ),
+  );
+}
+
+function colorDistance(
+  left: readonly number[],
+  right: readonly number[],
+): number {
+  return Math.sqrt(
+    left.reduce(
+      (sum, value, index) => sum + (value - (right[index] ?? 0)) ** 2,
+      0,
+    ),
+  );
 }
 
 describe('four map layer painters', () => {
@@ -296,6 +357,42 @@ describe('four map layer painters', () => {
       'Tropical seasonal forest',
       'Tropical rainforest',
     ]);
+    const pixels = paintLayer('biomes', allClasses, makeScale());
+    for (const entry of legend.entries) {
+      const id = legend.entries.indexOf(entry) + 1;
+      const channels = entry.color
+        .slice(1)
+        .match(/.{2}/g)
+        ?.map((channel) => Number.parseInt(channel, 16));
+      expect(pixelAt(pixels, id)).toEqual([...(channels ?? []), 255]);
+    }
+  });
+
+  it('keeps biome swatches distinct under common color-vision simulations', () => {
+    const fields = makeFields();
+    const allClasses: LayerFields = {
+      ...fields,
+      width: 18,
+      height: 1,
+      elevation: new Float32Array(18).fill(50),
+      temperature: new Float32Array(18),
+      rainfall: new Float32Array(18),
+      biomeIds: Uint8Array.from({ length: 18 }, (_, id) => id),
+      waterMask: new Uint8Array(18),
+    };
+    const colors = buildLegend('biomes', allClasses, makeScale()).entries.map(
+      (entry) => entry.color,
+    );
+    for (const matrix of colorVisionMatrices) {
+      const simulated = colors.map((color) => simulatedRgb(color, matrix));
+      for (let left = 0; left < simulated.length; left++) {
+        for (let right = left + 1; right < simulated.length; right++) {
+          expect(
+            colorDistance(simulated[left] ?? [], simulated[right] ?? []),
+          ).toBeGreaterThanOrEqual(0.2);
+        }
+      }
+    }
   });
 
   it('provides data-only legends for all-water and all-land maps without canvas globals', () => {

@@ -1,0 +1,11 @@
+.map-surface {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  block-size: auto;
+  image-rendering: pixelated;
+}
+
+.map-surface[hidden] {
+  display: none;
+}

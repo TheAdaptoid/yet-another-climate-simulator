@@ -1,0 +1,57 @@
+{
+  "Biomes": {
+    "label": "Biomes map",
+    "width": 1330,
+    "horizontalOverflow": false,
+    "canvasSize": [
+      128,
+      128
+    ],
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0",
+    "waterCellCount": 11634
+  },
+  "Altitude": {
+    "label": "Altitude map",
+    "width": 1330,
+    "horizontalOverflow": false,
+    "canvasSize": [
+      128,
+      128
+    ],
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0",
+    "waterCellCount": 11634
+  },
+  "Temperature": {
+    "label": "Temperature map",
+    "width": 1330,
+    "horizontalOverflow": false,
+    "canvasSize": [
+      128,
+      128
+    ],
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0",
+    "waterCellCount": 11634
+  },
+  "Rainfall": {
+    "label": "Rainfall map",
+    "width": 1330,
+    "horizontalOverflow": false,
+    "canvasSize": [
+      128,
+      128
+    ],
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0",
+    "waterCellCount": 11634
+  },
+  "Rainfall at 400 CSS pixels": {
+    "label": "Rainfall map",
+    "width": 400,
+    "horizontalOverflow": false,
+    "canvasSize": [
+      128,
+      128
+    ],
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0",
+    "waterCellCount": 11631
+  }
+}

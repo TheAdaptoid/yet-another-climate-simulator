@@ -1,0 +1,464 @@
+[
+  {
+    "revision": "87a7f0f6442c237482d0edbc1c4e9f596a1ff797",
+    "instrumented": false,
+    "cpu": "AMD Ryzen 5 4600H with Radeon Graphics",
+    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "headless": true,
+    "utcDate": "20261226",
+    "sampleIntervalTargetMs": 100.0,
+    "benchmark": {
+      "settings": {
+        "seed": 17,
+        "width": 2048,
+        "height": 2048,
+        "seaLevel": 30,
+        "dumpRate": 2,
+        "passes": 10
+      },
+      "runs": [
+        {
+          "run": "cold",
+          "durationMs": 15024,
+          "bytes": [
+            16777216,
+            16777216,
+            16777216,
+            4194304,
+            4194304
+          ]
+        },
+        {
+          "run": "warm-1",
+          "durationMs": 8378,
+          "bytes": [
+            16777216,
+            16777216,
+            16777216,
+            4194304,
+            4194304
+          ]
+        },
+        {
+          "run": "warm-2",
+          "durationMs": 8256,
+          "bytes": [
+            16777216,
+            16777216,
+            16777216,
+            4194304,
+            4194304
+          ]
+        },
+        {
+          "run": "warm-3",
+          "durationMs": 8211,
+          "bytes": [
+            16777216,
+            16777216,
+            16777216,
+            4194304,
+            4194304
+          ]
+        }
+      ],
+      "workerCount": 1
+    },
+    "pss": {
+      "method": "Sampled Linux PSS proxies; tab identity inferred from a single renderer candidate",
+      "combinedClientWorkerPeakBytes": null,
+      "combinedMemoryReview": "unavailable",
+      "combinedBudgetBytes": 536870912,
+      "medianTimedStartGapMs": 100.15780401229858,
+      "maxTimedStartGapMs": 100.47942900657654,
+      "maxReadDurationMs": 72.3418850004673,
+      "treeProxy": {
+        "baselineKiB": 463711,
+        "baselineSampleCount": 5,
+        "peakKiB": 992634,
+        "incrementalPeakKiB": 528923,
+        "peakPhase": {
+          "run": "warm-3",
+          "name": "client/request"
+        },
+        "peakSampleIndex": 400,
+        "validSamples": 399,
+        "phaseAmbiguousSamples": 4,
+        "byStablePhase": [
+          {
+            "run": "cold",
+            "phase": "client/request",
+            "baselineKiB": 463711,
+            "baselineSampleCount": 5,
+            "peakKiB": 792733,
+            "incrementalPeakKiB": 329022,
+            "peakPhase": {
+              "run": "cold",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 154,
+            "validSamples": 149,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-1",
+            "phase": "client/request",
+            "baselineKiB": 463711,
+            "baselineSampleCount": 5,
+            "peakKiB": 870842,
+            "incrementalPeakKiB": 407131,
+            "peakPhase": {
+              "run": "warm-1",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 184,
+            "validSamples": 83,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-2",
+            "phase": "client/request",
+            "baselineKiB": 463711,
+            "baselineSampleCount": 5,
+            "peakKiB": 930799,
+            "incrementalPeakKiB": 467088,
+            "peakPhase": {
+              "run": "warm-2",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 276,
+            "validSamples": 82,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-3",
+            "phase": "client/request",
+            "baselineKiB": 463711,
+            "baselineSampleCount": 5,
+            "peakKiB": 992634,
+            "incrementalPeakKiB": 528923,
+            "peakPhase": {
+              "run": "warm-3",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 400,
+            "validSamples": 81,
+            "phaseAmbiguousSamples": 0
+          }
+        ]
+      },
+      "tabProxy": {
+        "baselineKiB": 37577,
+        "baselineSampleCount": 5,
+        "peakKiB": 600429,
+        "incrementalPeakKiB": 562852,
+        "peakPhase": {
+          "run": "warm-3",
+          "name": "client/request"
+        },
+        "peakSampleIndex": 400,
+        "validSamples": 398,
+        "phaseAmbiguousSamples": 0,
+        "byStablePhase": [
+          {
+            "run": "cold",
+            "phase": "client/request",
+            "baselineKiB": 37577,
+            "baselineSampleCount": 5,
+            "peakKiB": 398841,
+            "incrementalPeakKiB": 361264,
+            "peakPhase": {
+              "run": "cold",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 154,
+            "validSamples": 150,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-1",
+            "phase": "client/request",
+            "baselineKiB": 37577,
+            "baselineSampleCount": 5,
+            "peakKiB": 476761,
+            "incrementalPeakKiB": 439184,
+            "peakPhase": {
+              "run": "warm-1",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 181,
+            "validSamples": 84,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-2",
+            "phase": "client/request",
+            "baselineKiB": 37577,
+            "baselineSampleCount": 5,
+            "peakKiB": 537541,
+            "incrementalPeakKiB": 499964,
+            "peakPhase": {
+              "run": "warm-2",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 318,
+            "validSamples": 82,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-3",
+            "phase": "client/request",
+            "baselineKiB": 37577,
+            "baselineSampleCount": 5,
+            "peakKiB": 600429,
+            "incrementalPeakKiB": 562852,
+            "peakPhase": {
+              "run": "warm-3",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 400,
+            "validSamples": 82,
+            "phaseAmbiguousSamples": 0
+          }
+        ]
+      }
+    },
+    "clientOnlyRunMarkers": true,
+    "browser": {
+      "browserName": "firefox",
+      "browserVersion": "151.0",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0"
+    }
+  },
+  {
+    "revision": "87a7f0f6442c237482d0edbc1c4e9f596a1ff797",
+    "instrumented": false,
+    "cpu": "AMD Ryzen 5 4600H with Radeon Graphics",
+    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "headless": true,
+    "utcDate": "20261226",
+    "sampleIntervalTargetMs": 100.0,
+    "benchmark": {
+      "settings": {
+        "seed": 17,
+        "width": 2048,
+        "height": 2048,
+        "seaLevel": 30,
+        "dumpRate": 2,
+        "passes": 10
+      },
+      "runs": [
+        {
+          "run": "cold",
+          "durationMs": 14778,
+          "bytes": [
+            16777216,
+            16777216,
+            16777216,
+            4194304,
+            4194304
+          ]
+        },
+        {
+          "run": "warm-1",
+          "durationMs": 8258,
+          "bytes": [
+            16777216,
+            16777216,
+            16777216,
+            4194304,
+            4194304
+          ]
+        },
+        {
+          "run": "warm-2",
+          "durationMs": 8187,
+          "bytes": [
+            16777216,
+            16777216,
+            16777216,
+            4194304,
+            4194304
+          ]
+        },
+        {
+          "run": "warm-3",
+          "durationMs": 8242,
+          "bytes": [
+            16777216,
+            16777216,
+            16777216,
+            4194304,
+            4194304
+          ]
+        }
+      ],
+      "workerCount": 1
+    },
+    "pss": {
+      "method": "Sampled Linux PSS proxies; tab identity inferred from a single renderer candidate",
+      "combinedClientWorkerPeakBytes": null,
+      "combinedMemoryReview": "unavailable",
+      "combinedBudgetBytes": 536870912,
+      "medianTimedStartGapMs": 100.153892993927,
+      "maxTimedStartGapMs": 101.89821100234985,
+      "maxReadDurationMs": 71.90788197517395,
+      "treeProxy": {
+        "baselineKiB": 462031,
+        "baselineSampleCount": 5,
+        "peakKiB": 986120,
+        "incrementalPeakKiB": 524089,
+        "peakPhase": {
+          "run": "warm-3",
+          "name": "client/request"
+        },
+        "peakSampleIndex": 396,
+        "validSamples": 395,
+        "phaseAmbiguousSamples": 4,
+        "byStablePhase": [
+          {
+            "run": "cold",
+            "phase": "client/request",
+            "baselineKiB": 462031,
+            "baselineSampleCount": 5,
+            "peakKiB": 778500,
+            "incrementalPeakKiB": 316469,
+            "peakPhase": {
+              "run": "cold",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 151,
+            "validSamples": 146,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-1",
+            "phase": "client/request",
+            "baselineKiB": 462031,
+            "baselineSampleCount": 5,
+            "peakKiB": 877695,
+            "incrementalPeakKiB": 415664,
+            "peakPhase": {
+              "run": "warm-1",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 178,
+            "validSamples": 82,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-2",
+            "phase": "client/request",
+            "baselineKiB": 462031,
+            "baselineSampleCount": 5,
+            "peakKiB": 923381,
+            "incrementalPeakKiB": 461350,
+            "peakPhase": {
+              "run": "warm-2",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 314,
+            "validSamples": 81,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-3",
+            "phase": "client/request",
+            "baselineKiB": 462031,
+            "baselineSampleCount": 5,
+            "peakKiB": 986120,
+            "incrementalPeakKiB": 524089,
+            "peakPhase": {
+              "run": "warm-3",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 396,
+            "validSamples": 82,
+            "phaseAmbiguousSamples": 0
+          }
+        ]
+      },
+      "tabProxy": {
+        "baselineKiB": 37905,
+        "baselineSampleCount": 5,
+        "peakKiB": 595715,
+        "incrementalPeakKiB": 557810,
+        "peakPhase": {
+          "run": "warm-3",
+          "name": "client/request"
+        },
+        "peakSampleIndex": 396,
+        "validSamples": 394,
+        "phaseAmbiguousSamples": 1,
+        "byStablePhase": [
+          {
+            "run": "cold",
+            "phase": "client/request",
+            "baselineKiB": 37905,
+            "baselineSampleCount": 5,
+            "peakKiB": 386851,
+            "incrementalPeakKiB": 348946,
+            "peakPhase": {
+              "run": "cold",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 151,
+            "validSamples": 147,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-1",
+            "phase": "client/request",
+            "baselineKiB": 37905,
+            "baselineSampleCount": 5,
+            "peakKiB": 485998,
+            "incrementalPeakKiB": 448093,
+            "peakPhase": {
+              "run": "warm-1",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 178,
+            "validSamples": 82,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-2",
+            "phase": "client/request",
+            "baselineKiB": 37905,
+            "baselineSampleCount": 5,
+            "peakKiB": 532875,
+            "incrementalPeakKiB": 494970,
+            "peakPhase": {
+              "run": "warm-2",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 314,
+            "validSamples": 82,
+            "phaseAmbiguousSamples": 0
+          },
+          {
+            "run": "warm-3",
+            "phase": "client/request",
+            "baselineKiB": 37905,
+            "baselineSampleCount": 5,
+            "peakKiB": 595715,
+            "incrementalPeakKiB": 557810,
+            "peakPhase": {
+              "run": "warm-3",
+              "name": "client/request"
+            },
+            "peakSampleIndex": 396,
+            "validSamples": 82,
+            "phaseAmbiguousSamples": 0
+          }
+        ]
+      }
+    },
+    "clientOnlyRunMarkers": true,
+    "browser": {
+      "browserName": "firefox",
+      "browserVersion": "151.0",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0"
+    }
+  }
+]

@@ -8,7 +8,10 @@ import type {
   MapLegend,
   MapView,
 } from '../../../../src/ui/explorer/map-controls/MapControls';
-import { MapControls } from '../../../../src/ui/explorer/map-controls/MapControls';
+import {
+  MapLegendPanel,
+  MapViewSelect,
+} from '../../../../src/ui/explorer/map-controls/MapControls';
 
 const legends: Record<MapView, MapLegend> = {
   altitude: {
@@ -60,7 +63,7 @@ const legends: Record<MapView, MapLegend> = {
   },
 };
 
-function FixtureParent({
+function FixtureShell({
   onViewChange,
 }: {
   readonly onViewChange?: (view: MapView) => void;
@@ -73,24 +76,38 @@ function FixtureParent({
   }
 
   return (
-    <div>
-      <p id="map-description">Fixture map description.</p>
-      <MapControls
-        view={view}
-        onViewChange={changeView}
-        legend={legends[view]}
-        mapDescriptionId="map-description"
-      />
-    </div>
+    <>
+      <header data-testid="view-control-slot">
+        <MapViewSelect
+          view={view}
+          onViewChange={changeView}
+        />
+      </header>
+      <figure data-testid="legend-slot">
+        <p id="map-description">Fixture map description.</p>
+        <div
+          role="img"
+          aria-label="Fixture climate map"
+        />
+        <MapLegendPanel
+          legend={legends[view]}
+          mapDescriptionId="map-description"
+        />
+      </figure>
+    </>
   );
 }
 
 test('renders the controlled view selector and the selected renderer legend', () => {
-  render(<FixtureParent />);
+  render(<FixtureShell />);
 
-  const selector = screen.getByRole<HTMLSelectElement>('combobox', {
+  const viewSlot = screen.getByTestId('view-control-slot');
+  const legendSlot = screen.getByTestId('legend-slot');
+  const selector = within(viewSlot).getByRole<HTMLSelectElement>('combobox', {
     name: 'Map view',
   });
+  expect(within(viewSlot).queryByRole('region')).toBeNull();
+  expect(within(legendSlot).queryByRole('combobox')).toBeNull();
   expect(
     Array.from(selector.options).map((option) => [
       option.textContent,
@@ -104,7 +121,7 @@ test('renders the controlled view selector and the selected renderer legend', ()
   ]);
   expect(selector.value).toBe('rainfall');
 
-  const legend = screen.getByRole('region', { name: 'Rainfall' });
+  const legend = within(legendSlot).getByRole('region', { name: 'Rainfall' });
   expect(legend.getAttribute('aria-describedby')?.split(' ')).toContain(
     'map-description',
   );
@@ -137,11 +154,11 @@ test('renders the controlled view selector and the selected renderer legend', ()
 test('keyboard navigation and view changes preserve selector focus', async () => {
   const onViewChange = vi.fn<(view: MapView) => void>();
   const user = userEvent.setup();
-  render(<FixtureParent onViewChange={onViewChange} />);
+  render(<FixtureShell onViewChange={onViewChange} />);
 
-  const selector = screen.getByRole<HTMLSelectElement>('combobox', {
-    name: 'Map view',
-  });
+  const selector = within(
+    screen.getByTestId('view-control-slot'),
+  ).getByRole<HTMLSelectElement>('combobox', { name: 'Map view' });
   await user.tab();
   expect(selector).toHaveFocus();
   await user.keyboard('{ArrowDown}');
@@ -166,10 +183,10 @@ test('keyboard navigation and view changes preserve selector focus', async () =>
 
 test('renders supplied altitude and temperature units without changing their data', async () => {
   const user = userEvent.setup();
-  render(<FixtureParent />);
-  const selector = screen.getByRole<HTMLSelectElement>('combobox', {
-    name: 'Map view',
-  });
+  render(<FixtureShell />);
+  const selector = within(
+    screen.getByTestId('view-control-slot'),
+  ).getByRole<HTMLSelectElement>('combobox', { name: 'Map view' });
 
   await user.selectOptions(selector, 'altitude');
   expect(
@@ -187,13 +204,17 @@ test('renders supplied altitude and temperature units without changing their dat
 
 test('keeps a dense biome legend text-readable with parent-provided swatches', async () => {
   const user = userEvent.setup();
-  render(<FixtureParent />);
+  render(<FixtureShell />);
   await user.selectOptions(
-    screen.getByRole('combobox', { name: 'Map view' }),
+    within(screen.getByTestId('view-control-slot')).getByRole('combobox', {
+      name: 'Map view',
+    }),
     'biomes',
   );
 
-  const legend = screen.getByRole('region', { name: 'Biomes' });
+  const legend = within(screen.getByTestId('legend-slot')).getByRole('region', {
+    name: 'Biomes',
+  });
   expect(
     within(legend)
       .getAllByRole('listitem')
@@ -225,8 +246,10 @@ test('keeps a dense biome legend text-readable with parent-provided swatches', a
 });
 
 test('the accessible rainfall explanation distinguishes a zero from missing data', () => {
-  render(<FixtureParent />);
-  const legend = screen.getByRole('region', { name: 'Rainfall' });
+  render(<FixtureShell />);
+  const legend = within(screen.getByTestId('legend-slot')).getByRole('region', {
+    name: 'Rainfall',
+  });
 
   expect(
     within(legend).getByText('Zero rainfall · dry land'),
@@ -237,9 +260,11 @@ test('the accessible rainfall explanation distinguishes a zero from missing data
 });
 
 test('the supplied legend can be rendered beside the supplied map description', () => {
-  render(<FixtureParent />);
+  render(<FixtureShell />);
   const mapDescription = screen.getByText('Fixture map description.');
-  const legend = screen.getByRole('region', { name: 'Rainfall' });
+  const legend = within(screen.getByTestId('legend-slot')).getByRole('region', {
+    name: 'Rainfall',
+  });
 
   expect(mapDescription).toHaveAttribute('id', 'map-description');
   expect(legend.getAttribute('aria-describedby')?.split(' ')).toContain(
@@ -247,12 +272,42 @@ test('the supplied legend can be rendered beside the supplied map description', 
   );
 });
 
+test('separate legend panels keep their generated IDs distinct', () => {
+  render(
+    <>
+      <p id="map-description-one">First map description.</p>
+      <MapLegendPanel
+        legend={legends.rainfall}
+        mapDescriptionId="map-description-one"
+      />
+      <p id="map-description-two">Second map description.</p>
+      <MapLegendPanel
+        legend={legends.biomes}
+        mapDescriptionId="map-description-two"
+      />
+    </>,
+  );
+
+  const [firstLegend, secondLegend] = screen.getAllByRole('region');
+  expect(firstLegend).toBeDefined();
+  expect(secondLegend).toBeDefined();
+  expect(firstLegend?.getAttribute('aria-labelledby')).not.toBe(
+    secondLegend?.getAttribute('aria-labelledby'),
+  );
+  expect(firstLegend?.getAttribute('aria-describedby')?.split(' ')).toContain(
+    'map-description-one',
+  );
+  expect(secondLegend?.getAttribute('aria-describedby')?.split(' ')).toContain(
+    'map-description-two',
+  );
+});
+
 test('ignores values outside the controlled view options', () => {
   const onViewChange = vi.fn<(view: MapView) => void>();
-  render(<FixtureParent onViewChange={onViewChange} />);
-  const selector = screen.getByRole<HTMLSelectElement>('combobox', {
-    name: 'Map view',
-  });
+  render(<FixtureShell onViewChange={onViewChange} />);
+  const selector = within(
+    screen.getByTestId('view-control-slot'),
+  ).getByRole<HTMLSelectElement>('combobox', { name: 'Map view' });
 
   fireEvent.change(selector, { target: { value: 'not-a-view' } });
 

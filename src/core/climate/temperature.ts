@@ -13,6 +13,13 @@ type TemperatureInput = {
 
 type TemperatureResult = { readonly seasonalC: SeasonPair<Float32Array> };
 
+const cardinalOffsets = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+] as const;
+
 const calibration = {
   // Simulator calibration values, not measured global climate coefficients.
   referenceMeanC: 30,
@@ -36,50 +43,42 @@ function waterDistances(input: TemperatureInput, limit: number): Int32Array {
   const length = width * height;
   const distances = new Int32Array(length);
   distances.fill(limit);
-  const queue: number[] = [];
+  const queue = new Int32Array(length);
+  let queueEnd = 0;
 
   for (let index = 0; index < length; index++) {
     if (Number(input.elevation[index]) <= input.seaLevel) {
       distances[index] = 0;
-      const neighbors = [
-        input.neighbor(index, -1, 0),
-        input.neighbor(index, 1, 0),
-        input.neighbor(index, 0, -1),
-        input.neighbor(index, 0, 1),
-      ];
-      for (const next of neighbors) {
+      for (const [dx, dy] of cardinalOffsets) {
+        const next = input.neighbor(index, dx, dy);
         if (
           next >= 0 &&
           next < length &&
           Number(input.elevation[next]) > input.seaLevel
         ) {
-          queue.push(index);
+          queue[queueEnd++] = index;
           break;
         }
       }
     }
   }
 
-  for (const index of queue) {
+  for (let queueStart = 0; queueStart < queueEnd; queueStart++) {
+    const index = Number(queue[queueStart]);
     const nextDistance = Number(distances[index]) + 1;
     if (nextDistance >= limit) {
       continue;
     }
 
-    const neighbors = [
-      input.neighbor(index, -1, 0),
-      input.neighbor(index, 1, 0),
-      input.neighbor(index, 0, -1),
-      input.neighbor(index, 0, 1),
-    ];
-    for (const next of neighbors) {
+    for (const [dx, dy] of cardinalOffsets) {
+      const next = input.neighbor(index, dx, dy);
       if (
         next >= 0 &&
-        next < width * height &&
+        next < length &&
         nextDistance < Number(distances[next])
       ) {
         distances[next] = nextDistance;
-        queue.push(next);
+        queue[queueEnd++] = next;
       }
     }
   }

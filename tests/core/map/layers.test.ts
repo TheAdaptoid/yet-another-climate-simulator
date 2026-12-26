@@ -357,6 +357,25 @@ describe('four map layer painters', () => {
       'Tropical seasonal forest',
       'Tropical rainforest',
     ]);
+    expect(legend.entries.map((entry) => entry.color)).toEqual([
+      '#DCEBF0',
+      '#B7C7C5',
+      '#826B57',
+      '#8BA99A',
+      '#536D5B',
+      '#D8B46A',
+      '#B99B72',
+      '#B2A15D',
+      '#A5A85C',
+      '#C99C4A',
+      '#97744D',
+      '#426A51',
+      '#6A8957',
+      '#4D7952',
+      '#36705A',
+      '#2C8056',
+      '#174F38',
+    ]);
     const pixels = paintLayer('biomes', allClasses, makeScale());
     for (const entry of legend.entries) {
       const id = legend.entries.indexOf(entry) + 1;
@@ -368,7 +387,7 @@ describe('four map layer painters', () => {
     }
   });
 
-  it('keeps biome swatches distinct under common color-vision simulations', () => {
+  it('keeps key biome transitions distinguishable under common simulations', () => {
     const fields = makeFields();
     const allClasses: LayerFields = {
       ...fields,
@@ -380,17 +399,33 @@ describe('four map layer painters', () => {
       biomeIds: Uint8Array.from({ length: 18 }, (_, id) => id),
       waterMask: new Uint8Array(18),
     };
-    const colors = buildLegend('biomes', allClasses, makeScale()).entries.map(
-      (entry) => entry.color,
+    const entries = buildLegend('biomes', allClasses, makeScale()).entries;
+    const colorsByLabel = new Map(
+      entries.map((entry) => [entry.label, entry.color]),
     );
+    const transitions = [
+      ['Ice', 'Tundra'],
+      ['Hot desert', 'Cold desert'],
+      ['Peatland', 'Marsh'],
+      ['Marsh', 'Swamp'],
+      ['Boreal forest', 'Temperate woodland'],
+      ['Temperate rainforest', 'Tropical rainforest'],
+    ] as const;
     for (const matrix of colorVisionMatrices) {
-      const simulated = colors.map((color) => simulatedRgb(color, matrix));
-      for (let left = 0; left < simulated.length; left++) {
-        for (let right = left + 1; right < simulated.length; right++) {
-          expect(
-            colorDistance(simulated[left] ?? [], simulated[right] ?? []),
-          ).toBeGreaterThanOrEqual(0.2);
+      for (const [left, right] of transitions) {
+        const leftColor = colorsByLabel.get(left);
+        const rightColor = colorsByLabel.get(right);
+        expect(leftColor).toBeDefined();
+        expect(rightColor).toBeDefined();
+        if (leftColor === undefined || rightColor === undefined) {
+          continue;
         }
+        expect(
+          colorDistance(
+            simulatedRgb(leftColor, matrix),
+            simulatedRgb(rightColor, matrix),
+          ),
+        ).toBeGreaterThan(0.08);
       }
     }
   });

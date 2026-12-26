@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { computeWaterBalance } from '../../../src/core/hydrology/waterBalance';
 
@@ -11,11 +11,9 @@ type Fixture = {
   readonly drainage: {
     readonly downstream: Int32Array;
     readonly order: Uint32Array;
-    readonly catchment: Uint32Array;
     readonly poolDepth: Float32Array;
     readonly basinId: Int32Array;
     readonly slope: Float32Array;
-    readonly terminalKind: Uint8Array;
   };
 };
 
@@ -25,28 +23,17 @@ function fixture(width: number, elevations: readonly number[]): Fixture {
   const downstream = new Int32Array(count);
   downstream.fill(-1);
   const order = Uint32Array.from({ length: count }, (_, index) => index);
-  const catchment = new Uint32Array(count);
-  catchment.fill(1);
   const poolDepth = new Float32Array(count);
   const basinId = new Int32Array(count);
   basinId.fill(-1);
   const slope = new Float32Array(count);
-  const terminalKind = new Uint8Array(count);
   return {
     width,
     height: count / width,
     elevation,
     seasonalC: [new Float32Array(count), new Float32Array(count)],
     seasonalRain: [new Float32Array(count), new Float32Array(count)],
-    drainage: {
-      downstream,
-      order,
-      catchment,
-      poolDepth,
-      basinId,
-      slope,
-      terminalKind,
-    },
+    drainage: { downstream, order, poolDepth, basinId, slope },
   };
 }
 
@@ -78,6 +65,31 @@ test('returns row-major output fields with bounded wetness and does not mutate i
     [...result.soilWetness].every((value) => value >= 0 && value <= 1),
   ).toBe(true);
   expect(input.seasonalRain[0]).toEqual(rainBefore);
+});
+
+test('reuses seasonal saturation storage without changing the wetland classification', () => {
+  const input = fixture(1, [10]);
+  input.seasonalC[1][0] = 30;
+  input.seasonalRain[0][0] = 3;
+  let allocatedGrids = 0;
+  class MeasuredFloat32Array extends Float32Array {
+    constructor(length: number) {
+      super(length);
+      if (this.length === input.width * input.height) {
+        allocatedGrids += 1;
+      }
+    }
+  }
+
+  vi.stubGlobal('Float32Array', MeasuredFloat32Array);
+  try {
+    const result = run(input);
+    expect(result.soilWetness[0]).toBe(0.5);
+    expect(result.wetland[0]).toBe(1);
+    expect(allocatedGrids).toBe(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test('base water takes mask precedence and is not classified as land wetland', () => {
@@ -112,7 +124,6 @@ test('short structural arrays use safe defaults and ignore out-of-range order en
     drainage: {
       downstream: new Int32Array(0),
       order: Uint32Array.from([0, 3]),
-      catchment: new Uint32Array(0),
       poolDepth: empty,
       basinId: new Int32Array(0),
       slope: empty,
@@ -128,7 +139,6 @@ test('short structural arrays use safe defaults and ignore out-of-range order en
     drainage: {
       downstream: new Int32Array(0),
       order: Uint32Array.of(0),
-      catchment: new Uint32Array(0),
       poolDepth: Float32Array.of(2),
       basinId: Int32Array.of(1),
       slope: empty,
@@ -232,7 +242,6 @@ test('routed runoff contributes downstream once and leaves no duplicate source s
   const input = fixture(2, [10, 10]);
   input.drainage.downstream.set([1, -1]);
   input.drainage.order.set([0, 1]);
-  input.drainage.catchment.set([1, 2]);
   input.drainage.slope[0] = 8;
   input.seasonalRain[0][0] = 4;
   const result = run(input);
@@ -252,7 +261,6 @@ test('tied outlet roots sharing a spill basin form one lake but separate bowls d
   const tied = fixture(5, [12, 10, 10, 10, 12]);
   tied.drainage.basinId.fill(8);
   tied.drainage.poolDepth.fill(2);
-  tied.drainage.terminalKind.set([0, 2, 0, 2, 0]);
   tied.drainage.downstream.set([1, -1, 1, -1, 3]);
   tied.drainage.order.set([0, 2, 4, 1, 3]);
   tied.seasonalRain[0].set([0, 3.5, 3.5, 3.5, 0]);

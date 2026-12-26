@@ -1,15 +1,7 @@
+import type { BasinDrainage } from './drainage';
+
 type Size = { readonly width: number; readonly height: number };
 type SeasonPair<T> = readonly [T, T];
-
-type Drainage = {
-  readonly downstream: Int32Array;
-  readonly order: Uint32Array;
-  readonly catchment: Uint32Array;
-  readonly poolDepth: Float32Array;
-  readonly basinId: Int32Array;
-  readonly slope: Float32Array;
-  readonly terminalKind?: Uint8Array;
-};
 
 type WaterBalanceInput = {
   readonly size: Size;
@@ -18,7 +10,7 @@ type WaterBalanceInput = {
   readonly seasonalC: SeasonPair<Float32Array>;
   readonly seasonalRain: SeasonPair<Float32Array>;
   readonly passes: number;
-  readonly drainage: Drainage;
+  readonly drainage: BasinDrainage;
 };
 
 export type WaterBalance = {
@@ -79,7 +71,7 @@ function horizontalNeighbors(index: number, width: number): [number, number] {
 
 function getBasins(
   size: Size,
-  drainage: Drainage,
+  drainage: BasinDrainage,
   elevation: Float32Array,
   seaLevel: number,
 ): Basin[] {
@@ -390,12 +382,11 @@ export function computeWaterBalance(input: WaterBalanceInput): WaterBalance {
     }
   }
 
-  const soilWetness = new Float32Array(count);
+  const soilWetness = seasonSaturation[0];
   const wetland = new Uint8Array(count);
   for (let index = 0; index < count; index++) {
     const first = readValue(seasonSaturation[0], index);
     const second = readValue(seasonSaturation[1], index);
-    soilWetness[index] = clamp((first + second) / 2, 0, 1);
     wetland[index] = classifyWetland(
       seasonSaturation,
       seasonalC,
@@ -403,6 +394,8 @@ export function computeWaterBalance(input: WaterBalanceInput): WaterBalance {
       waterMask,
       index,
     );
+    // Classification still needs both seasonal values at this cell.
+    soilWetness[index] = clamp((first + second) / 2, 0, 1);
   }
   return { soilWetness, wetland, waterMask };
 }

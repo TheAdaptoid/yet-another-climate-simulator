@@ -8,6 +8,19 @@ import { createRainTransport } from '../../../src/core/climate/transport';
 
 type Forcing = RainTransportInput['forcing'];
 
+function rowForcing(
+  height: number,
+  eastboundWeight: number,
+  evaporationFactor: number,
+  rainoutFactor: number,
+): Forcing[number] {
+  return {
+    eastboundWeight: new Float32Array(height).fill(eastboundWeight),
+    evaporationFactor: new Float32Array(height).fill(evaporationFactor),
+    rainoutFactor: new Float32Array(height).fill(rainoutFactor),
+  };
+}
+
 function inputForRow(
   elevation: number[],
   options: {
@@ -26,20 +39,20 @@ function inputForRow(
     return new Float32Array(width).fill(value);
   }
 
-  const forcing: Forcing = {
-    eastboundWeight: [
-      fields(options.eastboundWeight ?? 0.5),
-      fields(options.eastboundWeight ?? 0.5),
-    ],
-    evaporationFactor: [
-      fields(options.evaporationFactor ?? 1),
-      fields(options.evaporationFactor ?? 1),
-    ],
-    rainoutFactor: [
-      fields(options.rainoutFactor ?? 1),
-      fields(options.rainoutFactor ?? 1),
-    ],
-  };
+  const forcing: Forcing = [
+    rowForcing(
+      1,
+      options.eastboundWeight ?? 0.5,
+      options.evaporationFactor ?? 1,
+      options.rainoutFactor ?? 1,
+    ),
+    rowForcing(
+      1,
+      options.eastboundWeight ?? 0.5,
+      options.evaporationFactor ?? 1,
+      options.rainoutFactor ?? 1,
+    ),
+  ];
   const seasonalC: SeasonPair<Float32Array> = [
     fields(options.temperatures?.[0] ?? 0),
     fields(options.temperatures?.[1] ?? 0),
@@ -53,6 +66,36 @@ function inputForRow(
     seasonalC,
     forcing,
     replay: options.replay ?? false,
+  };
+}
+
+function inputForThreeRows(): RainTransportInput {
+  const width = 4;
+  const height = 3;
+  const row = [0, 0, 11, 20];
+  const elevation = Float32Array.from([...row, ...row, ...row]);
+  function seasonalField(value: number): Float32Array {
+    return new Float32Array(width * height).fill(value);
+  }
+  return {
+    size: { width, height },
+    elevation,
+    seaLevel: 10,
+    dumpRate: 1,
+    passes: 1,
+    seasonalC: [seasonalField(0), seasonalField(0)],
+    forcing: [
+      {
+        eastboundWeight: Float32Array.of(0.5, 0.5, 0.5),
+        evaporationFactor: Float32Array.of(1, 1, 1),
+        rainoutFactor: Float32Array.of(1, 1, 1),
+      },
+      {
+        eastboundWeight: Float32Array.of(0.5, 0.5, 0.5),
+        evaporationFactor: Float32Array.of(1, 1, 1),
+        rainoutFactor: Float32Array.of(1, 1, 1),
+      },
+    ],
   };
 }
 
@@ -133,6 +176,49 @@ test('a unique terrain anchor gives equivalent totals after translating a cyclic
       5,
     );
   }
+});
+
+test('rectangular multi-row forcing uses distinct row and season coefficients', () => {
+  const width = 8;
+  const height = 3;
+  const elevation = Float32Array.from(
+    Array.from({ length: height }, () => [0, 0, 0, 0, 0, 0, 11, 11]).flat(),
+  );
+  const forcing: Forcing = [
+    {
+      eastboundWeight: Float32Array.from([0.8, 0.25, 0.6]),
+      evaporationFactor: Float32Array.from([1, 1.5, 0.8]),
+      rainoutFactor: Float32Array.from([0.2, 1.2, 0.4]),
+    },
+    {
+      eastboundWeight: Float32Array.from([0.35, 0.75, 0.4]),
+      evaporationFactor: Float32Array.from([0.7, 1.1, 2]),
+      rainoutFactor: Float32Array.from([1, 0.3, 0.8]),
+    },
+  ];
+  const transport = createRainTransport({
+    size: { width, height },
+    elevation,
+    seaLevel: 10,
+    dumpRate: 2,
+    passes: 2,
+    seasonalC: [
+      new Float32Array(width * height).fill(0),
+      new Float32Array(width * height).fill(20),
+    ],
+    forcing,
+  });
+  while (transport.step() !== null) {
+    // Finish each row and season lane.
+  }
+  const { seasonalRain } = transport.result();
+  expect(
+    seasonalRain.flatMap((field) => [...field]).every(Number.isFinite),
+  ).toBe(true);
+  expect(seasonalRain[0][6]).not.toBe(seasonalRain[0][width + 6]);
+  expect(seasonalRain[0][width + 6]).not.toBe(seasonalRain[0][2 * width + 6]);
+  expect(seasonalRain[0][width + 6]).toBeGreaterThan(seasonalRain[0][6] ?? 0);
+  expect(seasonalRain[0][6]).not.toBe(seasonalRain[1][6]);
 });
 
 test('prevailing eastbound weight increases eastbound windward mountain rain', () => {
@@ -279,7 +365,110 @@ test('cancellation checkpoint is called before each directional step', () => {
   });
   transport.step();
   transport.step();
-  expect(checks).toBe(2);
+  expect(checks).toBe(4);
+});
+
+test('mid-direction cancellation aborts the mutated controller before a frame', () => {
+  const error = new Error('cancel after first row');
+  let checks = 0;
+  const transport = createRainTransport({
+    ...inputForThreeRows(),
+    checkpoint: () => {
+      checks++;
+      if (checks === 3) {
+        throw error;
+      }
+    },
+  });
+
+  expect(() => transport.step()).toThrow(error);
+  expect(
+    transport.diagnostics().find((lane) => lane.row === 0)?.evaporated,
+  ).toBeGreaterThan(0);
+  expect(
+    transport.diagnostics().find((lane) => lane.row === 1)?.evaporated,
+  ).toBe(0);
+  expect(() => transport.step()).toThrow('aborted');
+  expect(() => transport.result()).toThrow('aborted');
+});
+
+test('pre-step cancellation leaves an untouched controller retryable', () => {
+  const error = new Error('cancel before step');
+  let shouldCancel = true;
+  const transport = createRainTransport({
+    ...inputForThreeRows(),
+    checkpoint: () => {
+      if (shouldCancel) {
+        shouldCancel = false;
+        throw error;
+      }
+    },
+  });
+
+  expect(() => transport.step()).toThrow(error);
+  expect(transport.diagnostics().every((lane) => lane.evaporated === 0)).toBe(
+    true,
+  );
+  expect(transport.step()).toEqual({ pair: 1, direction: 1 });
+});
+
+test('row-boundary cancellation before any row remains retryable', () => {
+  const error = new Error('cancel before first row');
+  let checks = 0;
+  const transport = createRainTransport({
+    ...inputForThreeRows(),
+    checkpoint: () => {
+      checks++;
+      if (checks === 2) {
+        throw error;
+      }
+    },
+  });
+
+  expect(() => transport.step()).toThrow(error);
+  expect(transport.diagnostics().every((lane) => lane.evaporated === 0)).toBe(
+    true,
+  );
+  expect(transport.step()).toEqual({ pair: 1, direction: 1 });
+});
+
+test('cancellation while copying replay totals emits no frame and aborts', () => {
+  const error = new Error('cancel while snapshotting');
+  let checks = 0;
+  const transport = createRainTransport({
+    ...inputForThreeRows(),
+    replay: true,
+    checkpoint: () => {
+      checks++;
+      if (checks === 5) {
+        throw error;
+      }
+    },
+  });
+
+  expect(() => transport.step()).toThrow(error);
+  expect(() => transport.step()).toThrow('aborted');
+  expect(() => transport.result()).toThrow('aborted');
+});
+
+test('result maximum scan checkpoints per row and can be retried', () => {
+  const error = new Error('cancel result scan');
+  let checks = 0;
+  const transport = createRainTransport({
+    ...inputForThreeRows(),
+    checkpoint: () => {
+      checks++;
+      if (checks === 9) {
+        throw error;
+      }
+    },
+  });
+  while (transport.step() !== null) {
+    // Complete both directional passes.
+  }
+
+  expect(() => transport.result()).toThrow(error);
+  expect(transport.result().maxTotalRain).toBeGreaterThanOrEqual(0);
 });
 
 test('result is unavailable until all directional steps complete', () => {

@@ -2,11 +2,13 @@ export type Direction = 1 | -1;
 
 export type SeasonPair<T> = readonly [T, T];
 
-export type RainForcing = {
-  readonly eastboundWeight: SeasonPair<Float32Array>;
-  readonly evaporationFactor: SeasonPair<Float32Array>;
-  readonly rainoutFactor: SeasonPair<Float32Array>;
+export type RowForcing = {
+  readonly eastboundWeight: Float32Array;
+  readonly evaporationFactor: Float32Array;
+  readonly rainoutFactor: Float32Array;
 };
+
+export type RainForcing = SeasonPair<RowForcing>;
 
 export type RainTransportInput = {
   readonly size: { readonly width: number; readonly height: number };
@@ -130,6 +132,7 @@ function makeLanes(height: number): DirectionLanes[] {
  * apportioned by direction. Rainout uses the forcing factor and terrain ascent;
  * dumpRate affects land loss only above 60% capacity. Moisture is independent
  * for every row, direction, and season, and never transfers between directions.
+ * A step interrupted after starting a row must be replaced by a fresh transport.
  */
 export function createRainTransport(input: RainTransportInput): RainTransport {
   const { width, height } = input.size;
@@ -144,6 +147,7 @@ export function createRainTransport(input: RainTransportInput): RainTransport {
   );
   let completed = 0;
   let finished = false;
+  let aborted = false;
 
   function runLane(
     row: number,
@@ -154,9 +158,11 @@ export function createRainTransport(input: RainTransportInput): RainTransport {
     const base = row * width;
     const rain = seasonalRain[season];
     const temperature = input.seasonalC[season];
-    const eastboundWeight = input.forcing.eastboundWeight[season];
-    const evaporationFactor = input.forcing.evaporationFactor[season];
-    const rainoutFactor = input.forcing.rainoutFactor[season];
+    const rowForcing = input.forcing[season];
+    const eastWeight = Number(rowForcing.eastboundWeight[row]);
+    const directionWeight = direction === 1 ? eastWeight : 1 - eastWeight;
+    const evaporationFactor = Number(rowForcing.evaporationFactor[row]);
+    const rainoutFactor = Number(rowForcing.rainoutFactor[row]);
 
     for (let offset = 0; offset < width; offset++) {
       const column =
@@ -171,15 +177,13 @@ export function createRainTransport(input: RainTransportInput): RainTransport {
       );
 
       if (Number(input.elevation[index]) <= input.seaLevel) {
-        const eastWeight = Number(eastboundWeight[index]);
-        const directionWeight = direction === 1 ? eastWeight : 1 - eastWeight;
         const temperatureScale = clamp(
           1 + Number(temperature[index]) / 40,
           0.2,
           1.8,
         );
         const evaporation =
-          directionWeight * Number(evaporationFactor[index]) * temperatureScale;
+          directionWeight * evaporationFactor * temperatureScale;
         const available = ledger.storage + evaporation;
         const overflow = Math.max(0, available - capacity);
         ledger.evaporated += evaporation;
@@ -187,7 +191,7 @@ export function createRainTransport(input: RainTransportInput): RainTransport {
         ledger.storage = available - overflow;
       } else {
         const climb = Math.max(0, surface - previousSurface);
-        let desired = Number(rainoutFactor[index]) * (0.5 + 0.8 * climb);
+        let desired = rainoutFactor * (0.5 + 0.8 * climb);
         if (ledger.storage > capacity * 0.6) {
           desired *= input.dumpRate;
         }
@@ -203,43 +207,70 @@ export function createRainTransport(input: RainTransportInput): RainTransport {
   }
 
   function step(): RainPass | null {
+    if (aborted) {
+      throw new Error('Rain transport was aborted and cannot be resumed.');
+    }
     if (finished) {
       return null;
     }
     input.checkpoint?.();
     const pair = Math.floor(completed / 2) + 1;
     const direction: Direction = completed % 2 === 0 ? 1 : -1;
-    for (const [row, rowLanes] of lanes.entries()) {
-      const directionLanes = rowLanes[direction === 1 ? 0 : 1];
-      for (const season of [0, 1] as const) {
-        runLane(row, direction, season, directionLanes[season]);
+    let mutated = false;
+    try {
+      for (const [row, rowLanes] of lanes.entries()) {
+        // One check bounds work to this row's two seasonal traversals.
+        input.checkpoint?.();
+        mutated = true;
+        const directionLanes = rowLanes[direction === 1 ? 0 : 1];
+        for (const season of [0, 1] as const) {
+          runLane(row, direction, season, directionLanes[season]);
+        }
       }
-    }
-    completed++;
-    finished = completed === input.passes * 2;
+      completed++;
+      finished = completed === input.passes * 2;
 
-    if (input.replay) {
-      const totalSoFar = new Float32Array(cellCount);
-      for (let index = 0; index < cellCount; index++) {
-        totalSoFar[index] = Number(rain0[index]) + Number(rain1[index]);
+      if (input.replay) {
+        const totalSoFar = new Float32Array(cellCount);
+        for (let row = 0; row < height; row++) {
+          input.checkpoint?.();
+          const base = row * width;
+          for (let column = 0; column < width; column++) {
+            const index = base + column;
+            totalSoFar[index] = Number(rain0[index]) + Number(rain1[index]);
+          }
+        }
+        return { pair, direction, totalSoFar };
       }
-      return { pair, direction, totalSoFar };
+      return { pair, direction };
+    } catch (error) {
+      if (mutated) {
+        aborted = true;
+      }
+      throw error;
     }
-    return { pair, direction };
   }
 
   function result(): RainResult {
+    if (aborted) {
+      throw new Error('Rain transport was aborted and cannot be resumed.');
+    }
     if (!finished) {
       throw new Error(
         'Rain transport result is only available after all steps.',
       );
     }
     let maxTotalRain = 0;
-    for (let index = 0; index < cellCount; index++) {
-      maxTotalRain = Math.max(
-        maxTotalRain,
-        Number(rain0[index]) + Number(rain1[index]),
-      );
+    for (let row = 0; row < height; row++) {
+      input.checkpoint?.();
+      const base = row * width;
+      for (let column = 0; column < width; column++) {
+        const index = base + column;
+        maxTotalRain = Math.max(
+          maxTotalRain,
+          Number(rain0[index]) + Number(rain1[index]),
+        );
+      }
     }
     return { seasonalRain, maxTotalRain };
   }

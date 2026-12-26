@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vitest';
 
-import { analyzeDrainage } from '../../../src/core/hydrology/drainage';
+import {
+  analyzeBasinDrainage,
+  analyzeDrainage,
+  analyzeErosionDrainage,
+} from '../../../src/core/hydrology/drainage';
 
 type Grid = {
   readonly width: number;
@@ -89,6 +93,78 @@ function expectGraphInvariants(grid: Grid): void {
 }
 
 describe('analyzeDrainage', () => {
+  test('consumer projections match full analysis across terrain fixtures', () => {
+    const allWater = makeGrid(3, 2, [20, 20, 20, 20, 20, 20], 20);
+    const allLand = makeGrid(3, 2, [8, 8, 8, 8, 8, 8], 0);
+    const mixed = makeGrid(
+      5,
+      3,
+      [0, 80, 80, 80, 0, 35, 80, 80, 80, 35, 31, 80, 80, 80, 31],
+      30,
+      true,
+    );
+    const disconnected = makeGrid(4, 2, [0, 40, 35, 40, 40, 40, 38, 39], 20);
+    const disconnectedGrid = {
+      ...disconnected,
+      neighbor: (index: number, dx: number, dy: number): number => {
+        const next = disconnected.neighbor(index, dx, dy);
+        return next < 0 || index % 4 < 2 === next % 4 < 2 ? next : -1;
+      },
+    };
+
+    for (const grid of [mixed, allLand, allWater, disconnectedGrid]) {
+      const input = {
+        size: { width: grid.width, height: grid.height },
+        elevation: grid.elevation,
+        seaLevel: grid.seaLevel,
+        neighbor: grid.neighbor,
+      };
+      const full = analyzeDrainage(input);
+      const erosion = analyzeErosionDrainage(input);
+      const basin = analyzeBasinDrainage(input);
+
+      const {
+        downstream,
+        order,
+        catchment,
+        terminalKind,
+        slope,
+        poolDepth,
+        basinId,
+      } = full;
+      expect(erosion).toStrictEqual({
+        downstream,
+        order,
+        catchment,
+        terminalKind,
+      });
+      expect(basin).toStrictEqual({
+        downstream,
+        order,
+        slope,
+        poolDepth,
+        basinId,
+      });
+    }
+
+    // The two flooded ends only touch through the longitude seam.
+    const wrapped = analyze(mixed);
+    expect(Array.from(wrapped.poolDepth.slice(10))).toEqual([4, 0, 0, 0, 4]);
+    expect(Array.from(wrapped.basinId.slice(10))).toEqual([0, -1, -1, -1, 0]);
+  });
+
+  test('preserves the full analysis field order', () => {
+    expect(Object.keys(analyze(makeGrid(1, 1, [20], 20)))).toEqual([
+      'downstream',
+      'order',
+      'catchment',
+      'poolDepth',
+      'basinId',
+      'slope',
+      'terminalKind',
+    ]);
+  });
+
   test('returns correctly sized arrays and water terminals for all-water grids', () => {
     const grid = makeGrid(7, 5, new Array<number>(35).fill(20), 20);
     const drainage = analyze(grid);

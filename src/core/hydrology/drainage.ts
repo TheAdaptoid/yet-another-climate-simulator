@@ -16,6 +16,25 @@ export type Drainage = {
   readonly terminalKind: Uint8Array;
 };
 
+export type ErosionDrainage = Pick<
+  Drainage,
+  'downstream' | 'order' | 'catchment' | 'terminalKind'
+>;
+
+export type BasinDrainage = Pick<
+  Drainage,
+  'downstream' | 'order' | 'slope' | 'poolDepth' | 'basinId'
+>;
+
+type FloodResult = {
+  readonly downstream: Int32Array;
+  readonly order: Uint32Array;
+  readonly filled: Float64Array;
+  readonly discovered: Uint8Array;
+  readonly traversal: Uint32Array;
+  readonly terminalKind: Uint8Array;
+};
+
 type IndexHeap = { readonly indices: Uint32Array; size: number };
 
 function readAt<T>(array: ArrayLike<T>, index: number): T {
@@ -195,16 +214,11 @@ function discoverFrom(
   return discoveredCount;
 }
 
-export function analyzeDrainage(input: DrainageInput): Drainage {
+function floodDrainage(input: DrainageInput): FloodResult {
   const { elevation, neighbor } = input;
   const count = elevation.length;
   const downstream = new Int32Array(count);
   downstream.fill(-1);
-  const poolDepth = new Float32Array(count);
-  const basinId = new Int32Array(count);
-  basinId.fill(-1);
-  const slope = new Float32Array(count);
-  const catchment = new Uint32Array(count);
   const filled = new Float64Array(count);
   const discovered = new Uint8Array(count);
   const order = new Uint32Array(count);
@@ -273,9 +287,45 @@ export function analyzeDrainage(input: DrainageInput): Drainage {
   // Each receiver was discovered before its children; reversing discovery
   // therefore puts every child before its receiver, regardless of heap order.
   order.reverse();
+  return { downstream, order, filled, discovered, traversal, terminalKind };
+}
+
+function computeCatchment(
+  input: DrainageInput,
+  downstream: Int32Array,
+  order: Uint32Array,
+): Uint32Array {
+  const catchment = new Uint32Array(input.elevation.length);
+  const count = input.elevation.length;
+  for (let index = 0; index < count; index++) {
+    if (readAt(input.elevation, index) > input.seaLevel) {
+      catchment[index] = 1;
+    }
+  }
+  for (const index of order) {
+    const next = readAt(downstream, index);
+    if (next >= 0) {
+      catchment[next] = readAt(catchment, next) + readAt(catchment, index);
+    }
+  }
+  return catchment;
+}
+
+function computeBasinFields(
+  input: DrainageInput,
+  flood: FloodResult,
+): Pick<Drainage, 'slope' | 'poolDepth' | 'basinId'> {
+  const { elevation, neighbor } = input;
+  const count = elevation.length;
+  const { filled, discovered, traversal } = flood;
+  const poolDepth = new Float32Array(count);
+  const basinId = new Int32Array(count);
+  basinId.fill(-1);
+  const slope = new Float32Array(count);
+  const neighbors = new Int32Array(4);
+
   for (let index = 0; index < count; index++) {
     if (readAt(elevation, index) > input.seaLevel) {
-      catchment[index] = 1;
       const depth = readAt(filled, index) - readAt(elevation, index);
       poolDepth[index] = depth > 0 ? depth : 0;
     }
@@ -288,16 +338,10 @@ export function analyzeDrainage(input: DrainageInput): Drainage {
       }
     }
   }
-  for (const index of order) {
-    const next = readAt(downstream, index);
-    if (next >= 0) {
-      catchment[next] = readAt(catchment, next) + readAt(catchment, index);
-    }
-  }
 
   let nextBasinId = 0;
   discovered.fill(0);
-  const basinQueue = heap.indices;
+  const basinQueue = traversal;
   // Physical basins use connected positive fill, not graph receiver/outlet identity.
   // Basin IDs follow the first row-major cell in each physical footprint.
   for (let start = 0; start < count; start++) {
@@ -329,13 +373,35 @@ export function analyzeDrainage(input: DrainageInput): Drainage {
     nextBasinId++;
   }
 
+  return { poolDepth, basinId, slope };
+}
+
+export function analyzeErosionDrainage(input: DrainageInput): ErosionDrainage {
+  const flood = floodDrainage(input);
   return {
-    downstream,
-    order,
-    catchment,
-    poolDepth,
-    basinId,
-    slope,
-    terminalKind,
+    downstream: flood.downstream,
+    order: flood.order,
+    catchment: computeCatchment(input, flood.downstream, flood.order),
+    terminalKind: flood.terminalKind,
+  };
+}
+
+export function analyzeBasinDrainage(input: DrainageInput): BasinDrainage {
+  const flood = floodDrainage(input);
+  return {
+    downstream: flood.downstream,
+    order: flood.order,
+    ...computeBasinFields(input, flood),
+  };
+}
+
+export function analyzeDrainage(input: DrainageInput): Drainage {
+  const flood = floodDrainage(input);
+  return {
+    downstream: flood.downstream,
+    order: flood.order,
+    catchment: computeCatchment(input, flood.downstream, flood.order),
+    ...computeBasinFields(input, flood),
+    terminalKind: flood.terminalKind,
   };
 }

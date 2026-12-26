@@ -237,13 +237,14 @@ export function createWorldRunner(stages: WorldStages): WorldRunner {
     const normalized = normalizeWorldSettings(settings);
     checkpoint();
     const relief = prepareRelief(normalized, checkpoint);
+    const climate = stages.modelClimate(relief, normalized, checkpoint);
+    checkpoint();
+    // Only water balance needs final drainage; keep it out of climate's working set.
     const finalDrainage = stages.analyzeBasinDrainage(
       relief,
       normalized,
       checkpoint,
     );
-    checkpoint();
-    const climate = stages.modelClimate(relief, normalized, checkpoint);
     checkpoint();
     const water = stages.balanceWater(
       relief,

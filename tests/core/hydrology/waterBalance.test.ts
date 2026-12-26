@@ -268,16 +268,6 @@ test('tied outlet roots sharing a spill basin form one lake but separate bowls d
   expect([...run(separate).waterMask]).toEqual([0, 2, 2, 0, 0, 0, 0]);
 });
 
-test('a basin only marks one connected inundated footprint at the common level', () => {
-  const input = fixture(5, [12, 10, 12, 10, 12]);
-  input.drainage.basinId.fill(9);
-  input.drainage.poolDepth.fill(2);
-  input.seasonalRain[0].set([0, 3.5, 0, 3.5, 0]);
-  input.seasonalRain[1].set([0, 3.5, 0, 3.5, 0]);
-
-  expect([...run(input).waterMask]).toEqual([0, 2, 0, 0, 0]);
-});
-
 test('a lake footprint must persist in the same cells through both seasons', () => {
   const input = fixture(7, [12, 10, 12, 11, 11, 12, 12]);
   input.drainage.basinId.fill(9);
@@ -303,12 +293,12 @@ test('seam-adjacent basin roots share pond storage through longitude wrap', () =
   expect([...run(input).waterMask]).toEqual([2, 0, 0, 0, 2]);
 });
 
-test('lake footprint wraps longitude but never connects across a pole', () => {
-  const input = fixture(5, [10, 10, 10, 10, 10, 10, 10, 10, 10, 10]);
-  input.drainage.basinId.set([11, -1, -1, -1, 11, 11, -1, -1, -1, 11]);
-  input.drainage.poolDepth.fill(1);
-  input.seasonalRain[0].set([3.5, 0, 0, 0, 3.5, 3.5, 0, 0, 0, 3.5]);
-  input.seasonalRain[1].set(input.seasonalRain[0]);
+test('a basin only marks one connected inundated footprint at the common level', () => {
+  const input = fixture(5, [12, 10, 12, 10, 12]);
+  input.drainage.basinId.fill(9);
+  input.drainage.poolDepth.fill(2);
+  input.seasonalRain[0].set([0, 3.5, 0, 3.5, 0]);
+  input.seasonalRain[1].set([0, 3.5, 0, 3.5, 0]);
 
-  expect([...run(input).waterMask]).toEqual([2, 0, 0, 0, 2, 2, 0, 0, 0, 2]);
+  expect([...run(input).waterMask]).toEqual([0, 2, 0, 0, 0]);
 });

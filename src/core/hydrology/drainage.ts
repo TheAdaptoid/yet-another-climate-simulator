@@ -16,7 +16,14 @@ export type Drainage = {
   readonly terminalKind: Uint8Array;
 };
 
-type HeapEntry = { readonly index: number; readonly spill: number };
+type IndexHeap = { readonly indices: Uint32Array; size: number };
+
+const cardinalDirections = [
+  [0, -1],
+  [-1, 0],
+  [1, 0],
+  [0, 1],
+] as const;
 
 function readAt<T>(array: ArrayLike<T>, index: number): T {
   const value = array[index];
@@ -26,89 +33,89 @@ function readAt<T>(array: ArrayLike<T>, index: number): T {
   return value;
 }
 
-function pushHeap(heap: HeapEntry[], entry: HeapEntry): void {
-  heap.push(entry);
-  let child = heap.length - 1;
-  while (child > 0) {
-    const parent = Math.floor((child - 1) / 2);
-    const parentEntry = readAt(heap, parent);
-    if (
-      parentEntry.spill < entry.spill ||
-      (parentEntry.spill === entry.spill && parentEntry.index < entry.index)
-    ) {
-      break;
-    }
-    heap[child] = parentEntry;
-    child = parent;
-  }
-  heap[child] = entry;
+function precedes(
+  first: number,
+  second: number,
+  filled: Float64Array,
+): boolean {
+  const firstSpill = readAt(filled, first);
+  const secondSpill = readAt(filled, second);
+  return (
+    firstSpill < secondSpill || (firstSpill === secondSpill && first < second)
+  );
 }
 
-function popHeap(heap: HeapEntry[]): HeapEntry {
-  const first = readAt(heap, 0);
-  const last = readAt(heap, heap.length - 1);
-  heap.pop();
-  if (heap.length === 0) {
+function pushHeap(heap: IndexHeap, index: number, filled: Float64Array): void {
+  let child = heap.size;
+  heap.size++;
+  while (child > 0) {
+    const parent = Math.floor((child - 1) / 2);
+    const parentIndex = readAt(heap.indices, parent);
+    if (precedes(parentIndex, index, filled)) {
+      break;
+    }
+    heap.indices[child] = parentIndex;
+    child = parent;
+  }
+  heap.indices[child] = index;
+}
+
+function popHeap(heap: IndexHeap, filled: Float64Array): number {
+  const first = readAt(heap.indices, 0);
+  const last = readAt(heap.indices, heap.size - 1);
+  heap.size--;
+  if (heap.size === 0) {
     return first;
   }
   let parent = 0;
-  while (parent * 2 + 1 < heap.length) {
+  while (parent * 2 + 1 < heap.size) {
     const left = parent * 2 + 1;
     const right = left + 1;
     let child = left;
-    const leftEntry = readAt(heap, left);
-    const rightEntry = heap[right];
-    if (
-      rightEntry !== undefined &&
-      (rightEntry.spill < leftEntry.spill ||
-        (rightEntry.spill === leftEntry.spill &&
-          rightEntry.index < leftEntry.index))
-    ) {
+    const leftIndex = readAt(heap.indices, left);
+    const rightIndex = heap.indices[right];
+    if (rightIndex !== undefined && precedes(rightIndex, leftIndex, filled)) {
       child = right;
     }
-    const childEntry = readAt(heap, child);
-    if (
-      last.spill < childEntry.spill ||
-      (last.spill === childEntry.spill && last.index < childEntry.index)
-    ) {
+    const childIndex = readAt(heap.indices, child);
+    if (precedes(last, childIndex, filled)) {
       break;
     }
-    heap[parent] = childEntry;
+    heap.indices[parent] = childIndex;
     parent = child;
   }
-  heap[parent] = last;
+  heap.indices[parent] = last;
   return first;
 }
 
-function cardinalNeighbors(
+function cardinalNeighborsInto(
   index: number,
   neighbor: DrainageInput['neighbor'],
-): number[] {
-  const result: number[] = [];
-  for (const [dx, dy] of [
-    [0, -1],
-    [-1, 0],
-    [1, 0],
-    [0, 1],
-  ] as const) {
+  result: Int32Array,
+): number {
+  let count = 0;
+  for (const [dx, dy] of cardinalDirections) {
     const next = neighbor(index, dx, dy);
     if (next >= 0) {
-      result.push(next);
+      result[count++] = next;
     }
   }
-  return result;
+  return count;
 }
 
 function findTerminals(input: DrainageInput): {
-  readonly terminals: number[];
+  readonly terminalOrder: Uint32Array;
+  readonly terminalCount: number;
   readonly terminalKind: Uint8Array;
 } {
   const { elevation, seaLevel } = input;
   const count = elevation.length;
   const terminalKind = new Uint8Array(count);
-  const terminals: number[] = [];
+  const terminalOrder = new Uint32Array(count);
+  let terminalCount = 0;
   const componentSeen = new Uint8Array(count);
   const queue = new Uint32Array(count);
+  const neighbors = new Int32Array(4);
 
   for (let start = 0; start < count; start++) {
     if (componentSeen[start] === 1) {
@@ -126,7 +133,7 @@ function findTerminals(input: DrainageInput): {
       if (height <= seaLevel) {
         hasWater = true;
         terminalKind[index] = 1;
-        terminals.push(index);
+        terminalOrder[terminalCount++] = index;
       }
       if (
         height < readAt(elevation, lowest) ||
@@ -134,7 +141,13 @@ function findTerminals(input: DrainageInput): {
       ) {
         lowest = index;
       }
-      for (const next of cardinalNeighbors(index, input.neighbor)) {
+      const neighborCount = cardinalNeighborsInto(
+        index,
+        input.neighbor,
+        neighbors,
+      );
+      for (let position = 0; position < neighborCount; position++) {
+        const next = readAt(neighbors, position);
         if (componentSeen[next] === 0) {
           componentSeen[next] = 1;
           queue[tail++] = next;
@@ -143,10 +156,38 @@ function findTerminals(input: DrainageInput): {
     }
     if (!hasWater) {
       terminalKind[lowest] = 2;
-      terminals.push(lowest);
+      terminalOrder[terminalCount++] = lowest;
     }
   }
-  return { terminals, terminalKind };
+  return { terminalOrder, terminalCount, terminalKind };
+}
+
+function discoverFrom(
+  index: number,
+  spill: number,
+  neighbor: DrainageInput['neighbor'],
+  neighbors: Int32Array,
+  discovered: Uint8Array,
+  downstream: Int32Array,
+  filled: Float64Array,
+  order: Uint32Array,
+  heap: IndexHeap,
+  elevation: Float32Array,
+  discoveredCount: number,
+): number {
+  const neighborCount = cardinalNeighborsInto(index, neighbor, neighbors);
+  for (let position = 0; position < neighborCount; position++) {
+    const next = readAt(neighbors, position);
+    if (discovered[next] === 1) {
+      continue;
+    }
+    discovered[next] = 1;
+    downstream[next] = index;
+    filled[next] = Math.max(readAt(elevation, next), spill);
+    order[discoveredCount++] = next;
+    pushHeap(heap, next, filled);
+  }
+  return discoveredCount;
 }
 
 export function analyzeDrainage(input: DrainageInput): Drainage {
@@ -162,32 +203,62 @@ export function analyzeDrainage(input: DrainageInput): Drainage {
   const filled = new Float64Array(count);
   const discovered = new Uint8Array(count);
   const order = new Uint32Array(count);
-  const { terminals, terminalKind } = findTerminals(input);
-  const heap: HeapEntry[] = [];
+  const neighbors = new Int32Array(4);
+  const { terminalOrder, terminalCount, terminalKind } = findTerminals(input);
+  const heap: IndexHeap = { indices: new Uint32Array(count), size: 0 };
   let discoveredCount = 0;
 
-  for (const terminal of terminals) {
+  for (let position = 0; position < terminalCount; position++) {
+    const terminal = readAt(terminalOrder, position);
     discovered[terminal] = 1;
     filled[terminal] =
       terminalKind[terminal] === 1
         ? input.seaLevel
         : readAt(elevation, terminal);
     order[discoveredCount++] = terminal;
-    pushHeap(heap, { index: terminal, spill: readAt(filled, terminal) });
   }
 
-  while (heap.length > 0) {
-    const current = popHeap(heap);
-    for (const next of cardinalNeighbors(current.index, neighbor)) {
-      if (discovered[next] === 1) {
-        continue;
-      }
-      discovered[next] = 1;
-      downstream[next] = current.index;
-      filled[next] = Math.max(readAt(elevation, next), current.spill);
-      order[discoveredCount++] = next;
-      pushHeap(heap, { index: next, spill: readAt(filled, next) });
+  // All water roots have spill seaLevel, below every land cell, so the old
+  // heap popped them in ascending index order before any land entry.
+  for (let index = 0; index < count; index++) {
+    if (terminalKind[index] === 1) {
+      discoveredCount = discoverFrom(
+        index,
+        input.seaLevel,
+        neighbor,
+        neighbors,
+        discovered,
+        downstream,
+        filled,
+        order,
+        heap,
+        elevation,
+        discoveredCount,
+      );
     }
+  }
+  for (let position = 0; position < terminalCount; position++) {
+    const terminal = readAt(terminalOrder, position);
+    if (terminalKind[terminal] === 2) {
+      pushHeap(heap, terminal, filled);
+    }
+  }
+
+  while (heap.size > 0) {
+    const index = popHeap(heap, filled);
+    discoveredCount = discoverFrom(
+      index,
+      readAt(filled, index),
+      neighbor,
+      neighbors,
+      discovered,
+      downstream,
+      filled,
+      order,
+      heap,
+      elevation,
+      discoveredCount,
+    );
   }
 
   // Each receiver was discovered before its children; reversing discovery
@@ -199,7 +270,9 @@ export function analyzeDrainage(input: DrainageInput): Drainage {
       const depth = readAt(filled, index) - readAt(elevation, index);
       poolDepth[index] = depth > 0 ? depth : 0;
     }
-    for (const next of cardinalNeighbors(index, neighbor)) {
+    const neighborCount = cardinalNeighborsInto(index, neighbor, neighbors);
+    for (let position = 0; position < neighborCount; position++) {
+      const next = readAt(neighbors, position);
       const rise = Math.abs(readAt(elevation, index) - readAt(elevation, next));
       if (rise > readAt(slope, index)) {
         slope[index] = rise;
@@ -230,7 +303,9 @@ export function analyzeDrainage(input: DrainageInput): Drainage {
     basinId[start] = nextBasinId;
     while (head < tail) {
       const index = readAt(basinQueue, head++);
-      for (const next of cardinalNeighbors(index, neighbor)) {
+      const neighborCount = cardinalNeighborsInto(index, neighbor, neighbors);
+      for (let position = 0; position < neighborCount; position++) {
+        const next = readAt(neighbors, position);
         if (
           basinSeen[next] === 0 &&
           readAt(poolDepth, next) > 0 &&

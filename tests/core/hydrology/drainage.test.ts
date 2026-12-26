@@ -118,6 +118,26 @@ describe('analyzeDrainage', () => {
     expectGraphInvariants(grid);
   });
 
+  test('keeps distinct water and internal component outlets with finite fill', () => {
+    const grid = makeGrid(4, 2, [0, 40, 35, 40, 40, 40, 38, 39], 20);
+    function neighbor(index: number, dx: number, dy: number): number {
+      const next = grid.neighbor(index, dx, dy);
+      if (next < 0 || index % 4 < 2 === next % 4 < 2) {
+        return next;
+      }
+      return -1;
+    }
+    const disconnectedGrid = { ...grid, neighbor };
+    const drainage = analyze(disconnectedGrid);
+
+    expect(drainage.terminalKind[0]).toBe(1);
+    expect(drainage.terminalKind[2]).toBe(2);
+    expect(drainage.downstream[0]).toBe(-1);
+    expect(drainage.downstream[2]).toBe(-1);
+    expect(drainage.poolDepth[2]).toBe(0);
+    expectGraphInvariants(disconnectedGrid);
+  });
+
   test('rejects a neighbor index outside the supplied elevation field', () => {
     expect(() =>
       analyzeDrainage({
@@ -223,6 +243,23 @@ describe('analyzeDrainage', () => {
       4, 4, 4, 4, 4,
     ]);
     expect(Array.from(drainage.basinId.slice(10, 15))).toEqual([0, 0, 0, 0, 0]);
+    expect(drainage.downstream).toEqual(
+      new Int32Array([-1, 0, 1, 4, -1, 0, 5, 12, 9, 4, 5, 10, 11, 12, 9]),
+    );
+    expect(drainage.order).toEqual(
+      new Uint32Array([2, 13, 7, 12, 11, 14, 8, 10, 6, 9, 3, 5, 1, 4, 0]),
+    );
+    expect(drainage.catchment).toEqual(
+      new Uint32Array([9, 2, 1, 1, 4, 7, 1, 1, 1, 3, 5, 4, 3, 1, 1]),
+    );
+    expect(drainage.slope).toEqual(
+      new Float32Array([
+        80, 80, 0, 80, 80, 45, 49, 49, 49, 45, 4, 49, 49, 49, 4,
+      ]),
+    );
+    expect(drainage.terminalKind).toEqual(
+      new Uint8Array([1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    );
     expectGraphInvariants(grid);
   });
 

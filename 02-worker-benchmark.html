@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>Climate worker benchmark</title>
+  <style>
+    body { max-width: 48rem; margin: 2rem auto; padding: 0 1rem; background: #f1eee4; color: #22352c; font: 16px/1.5 system-ui, sans-serif; }
+    h1 { font: 33px Georgia, serif; }
+    li { margin-block: 0.5rem; }
+  </style>
+  <h1>Climate worker benchmark</h1>
+  <p>Seed 17 · 2048 × 2048 cells · sea level 30 · dump rate 2× · 10 pairs</p>
+  <p id="phase" role="status">Ready</p>
+  <ol id="samples"></ol>
+  <p id="rapid"></p>
+  <script type="module">
+    import { createWorldClient } from '/src/ui/explorer/worldClient.ts';
+    import { benchmarkReviewTargets, runBenchmark } from '/tests/world-acceptance/bench.ts';
+
+    window.runClimateBenchmark = async (metadata) => {
+      const settings = { seed: 17, width: 2048, height: 2048, seaLevel: 30, dumpRate: 2, passes: 10 };
+      let workerCount = 0;
+      const client = createWorldClient(() => {
+        workerCount++;
+        return new Worker(new URL('./src/core/explorer/worldWorker.ts', import.meta.url), { type: 'module' });
+      });
+      const phases = document.querySelector('#phase');
+      const samples = document.querySelector('#samples');
+      const supportsLongTasks = PerformanceObserver.supportedEntryTypes.includes('longtask');
+      let runNumber = 0;
+
+      try {
+        const result = await runBenchmark(settings, {
+          metadata: { ...metadata, browser: navigator.userAgent },
+          now: () => performance.now(),
+          warmRuns: 3,
+          async run(value) {
+            runNumber++;
+            const label = runNumber === 1 ? 'Cold' : `Warm ${runNumber - 1}`;
+            phases.textContent = `${label}: generating world`;
+            let tasks = 0;
+            let observer;
+            if (supportsLongTasks) {
+              observer = new PerformanceObserver((entries) => { tasks += entries.getEntries().length; });
+              observer.observe({ type: 'longtask' });
+            }
+            const start = performance.now();
+            let lastBeat = start;
+            let maxBeatGap = 0;
+            let heartbeatCount = 0;
+            const clock = setInterval(() => {
+              const now = performance.now();
+              maxBeatGap = Math.max(maxBeatGap, now - lastBeat);
+              lastBeat = now;
+              heartbeatCount++;
+            }, 50);
+            try {
+              const fields = await client.compute(value);
+              if (!fields) throw new Error(`${label} did not return fields`);
+              if (workerCount !== 1) throw new Error(`${label} recreated the worker`);
+              const duration = performance.now() - start;
+              const row = document.createElement('li');
+              row.textContent = `${label}: ${(duration / 1000).toFixed(2)} s · longest 50 ms heartbeat gap ${maxBeatGap.toFixed(0)} ms`;
+              samples.append(row);
+              return {
+                world: { cells: fields.elevation.length, heartbeatCount, maxBeatGap, workerCount },
+                instrumentation: {
+                  workerWallTimeMs: duration,
+                  mainThreadLongTasks: supportsLongTasks ? tasks : null,
+                  traceArtifact: null,
+                  peakCombinedMemoryBytes: null,
+                  retainedReplayBytes: null,
+                  retainedReplaySnapshots: null,
+                  responsiveDuringCompute: heartbeatCount > 0,
+                },
+              };
+            } finally {
+              clearInterval(clock);
+              observer?.disconnect();
+            }
+          },
+        });
+
+        phases.textContent = 'Testing rapid changes';
+        const initial = Promise.withResolvers();
+        const middle = Promise.withResolvers();
+        const first = client.compute({ ...settings, seed: 17 }, initial.resolve);
+        await initial.promise;
+        const second = client.compute({ ...settings, seed: 29 }, middle.resolve);
+        await middle.promise;
+        const final = client.compute({ ...settings, seed: 17, width: 128, height: 128, passes: 5 });
+        const [a, b, c] = await Promise.all([first, second, final]);
+        const rapid = { aSuperseded: !a, bSuperseded: !b, lastCells: c?.elevation.length, workerCount };
+        if (!rapid.aSuperseded || !rapid.bSuperseded || rapid.lastCells !== 128 * 128) {
+          throw new Error(`Unexpected replacement result: ${JSON.stringify(rapid)}`);
+        }
+        document.querySelector('#rapid').textContent = 'A → B → C: both 2048² runs superseded; only the 128² result was accepted.';
+        phases.textContent = 'Complete';
+        return JSON.stringify({ result, review: benchmarkReviewTargets(result), rapid });
+      } finally {
+        client.dispose();
+      }
+    };
+  </script>
+</html>

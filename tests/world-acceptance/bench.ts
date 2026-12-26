@@ -1,7 +1,15 @@
 import type { WorldSettings } from './contracts';
 
+export type BenchmarkMetadata = {
+  readonly cpu: string;
+  readonly os: string;
+  readonly browser: string;
+  readonly revision: string;
+  readonly date: string;
+};
+
 export type BenchmarkInstrumentation = {
-  readonly workerWallTimeMs?: number;
+  readonly workerWallTimeMs: number | null;
   readonly mainThreadLongTasks: number | null;
   readonly traceArtifact: string | null;
   readonly peakCombinedMemoryBytes: number | null;
@@ -10,20 +18,27 @@ export type BenchmarkInstrumentation = {
   readonly responsiveDuringCompute: boolean | null;
 };
 
-export type BenchmarkRun<World> = {
+export type BenchmarkSample<World> = {
   readonly world: World;
+  readonly durationMs: number;
   readonly instrumentation: BenchmarkInstrumentation;
 };
 
-export type BenchmarkResult = {
+export type BenchmarkResult<World = unknown> = {
+  readonly metadata: BenchmarkMetadata;
   readonly settings: WorldSettings;
-  readonly coldDurationMs: number;
-  readonly warmDurationsMs: readonly number[];
-  readonly instrumentation: BenchmarkInstrumentation;
+  readonly cold: BenchmarkSample<World>;
+  readonly warmSamples: readonly BenchmarkSample<World>[];
 };
 
 export type BenchmarkOptions<World> = {
-  readonly run: (settings: WorldSettings) => Promise<BenchmarkRun<World>>;
+  readonly metadata: BenchmarkMetadata;
+  readonly run: (
+    settings: WorldSettings,
+  ) => Promise<{
+    readonly world: World;
+    readonly instrumentation: BenchmarkInstrumentation;
+  }>;
   readonly now: () => number;
   readonly warmRuns: number;
 };
@@ -31,56 +46,76 @@ export type BenchmarkOptions<World> = {
 export async function runBenchmark<World>(
   settings: WorldSettings,
   options: BenchmarkOptions<World>,
-): Promise<BenchmarkResult> {
-  let instrumentation: BenchmarkInstrumentation = {
-    mainThreadLongTasks: null,
-    traceArtifact: null,
-    peakCombinedMemoryBytes: null,
-    retainedReplayBytes: null,
-    retainedReplaySnapshots: null,
-    responsiveDuringCompute: null,
-  };
-  async function measure(): Promise<number> {
+): Promise<BenchmarkResult<World>> {
+  async function measure(): Promise<BenchmarkSample<World>> {
     const start = options.now();
     const result = await options.run(settings);
-    const duration = options.now() - start;
-    instrumentation = result.instrumentation;
-    return duration;
+    const durationMs = options.now() - start;
+    return { ...result, durationMs };
   }
-  const coldDurationMs = await measure();
-  const warmDurationsMs: number[] = [];
+  const cold = await measure();
+  const warmSamples: BenchmarkSample<World>[] = [];
   for (let index = 0; index < options.warmRuns; index += 1) {
-    warmDurationsMs.push(await measure());
+    warmSamples.push(await measure());
   }
-  return { settings, coldDurationMs, warmDurationsMs, instrumentation };
+  return { metadata: options.metadata, settings, cold, warmSamples };
 }
 
-export function benchmarkReviewTargets(result: BenchmarkResult): {
-  readonly warmComputeWithinTarget: boolean | null;
-  readonly memoryWithinTarget: boolean | null;
-  readonly noMainThreadLongTasks: boolean | null;
-  readonly atMostOnePrefetchedSnapshot: boolean | null;
-} {
-  const warm =
-    result.warmDurationsMs.length === 0
-      ? null
-      : result.warmDurationsMs.every((duration) => duration <= 10_000);
-  const memory =
-    result.instrumentation.peakCombinedMemoryBytes === null
-      ? null
-      : result.instrumentation.peakCombinedMemoryBytes <= 512 * 1024 * 1024;
-  const longTasks =
-    result.instrumentation.mainThreadLongTasks === null
-      ? null
-      : result.instrumentation.mainThreadLongTasks === 0;
-  const snapshots =
-    result.instrumentation.retainedReplaySnapshots === null
-      ? null
-      : result.instrumentation.retainedReplaySnapshots <= 1;
+export type BenchmarkAssessment = {
+  readonly status: 'pass' | 'insufficient' | 'unavailable' | 'over-budget';
+  readonly observed: readonly number[];
+};
+
+export type BenchmarkReview = {
+  readonly warmCompute: BenchmarkAssessment;
+  readonly memory: BenchmarkAssessment;
+  readonly mainThreadLongTasks: BenchmarkAssessment;
+  readonly replaySnapshots: BenchmarkAssessment;
+};
+
+export function benchmarkReviewTargets<World>(
+  result: BenchmarkResult<World>,
+): BenchmarkReview {
+  const workerDurationSamples = result.warmSamples.map(
+    (sample) => sample.instrumentation.workerWallTimeMs,
+  );
+  const memorySamples = result.warmSamples.map(
+    (sample) => sample.instrumentation.peakCombinedMemoryBytes,
+  );
+  const longTaskSamples = result.warmSamples.map(
+    (sample) => sample.instrumentation.mainThreadLongTasks,
+  );
+  const snapshotSamples = result.warmSamples.map(
+    (sample) => sample.instrumentation.retainedReplaySnapshots,
+  );
   return {
-    warmComputeWithinTarget: warm,
-    memoryWithinTarget: memory,
-    noMainThreadLongTasks: longTasks,
-    atMostOnePrefetchedSnapshot: snapshots,
+    warmCompute: assess(
+      workerDurationSamples,
+      workerDurationSamples.length < 3,
+      10_000,
+    ),
+    memory: assess(memorySamples, memorySamples.length < 3, 512 * 1024 * 1024),
+    mainThreadLongTasks: assess(longTaskSamples, longTaskSamples.length < 3, 0),
+    replaySnapshots: assess(snapshotSamples, snapshotSamples.length < 3, 1),
   };
+}
+
+function assess(
+  samples: readonly (number | null)[],
+  insufficientSamples: boolean,
+  budget: number,
+): BenchmarkAssessment {
+  const observed = samples.filter(
+    (sample): sample is number => sample !== null,
+  );
+  if (observed.some((sample) => sample > budget)) {
+    return { status: 'over-budget', observed };
+  }
+  if (insufficientSamples) {
+    return { status: 'insufficient', observed };
+  }
+  if (observed.length !== samples.length) {
+    return { status: 'unavailable', observed };
+  }
+  return { status: 'pass', observed };
 }

@@ -1,76 +1,92 @@
 # World acceptance fixtures and performance bench
 
-This harness owns controlled, deterministic acceptance checks. It does not
-establish that a generated world is plausible: the real pipeline and painters
-must be bound by workstream 15 in its separately owned integration test.
+The acceptance adapter has a production-facing diagnostic summary and a separate
+fixture-only invariant summary. Bind the actual runner and painter in workstream
+15; the synthetic controls here do not establish whole-world plausibility or
+impose natural-world biome, rainfall, morphology, or wetland count thresholds.
 
-## Hard fixture gates
+## Diagnostic summaries and explicit fixture invariants
 
-`runAcceptance(adapter, settings)` injects a runner, summary adapter, and
-water-pixel painter check. It reports four independent results: seam gradient
-continuity, controlled matched-strip rain shadow, wetland placement, and
-water-pixel agreement. The fixtures compare equivalent rows and use
-`median(windward) / max(1e-6, median(leeward)) > 1`. Synthetic fixtures include
-sea/open water and an inland lake mask. The positive case and deliberate seam
-and water-color failures are separate controls; one failure does not mask the
-other checks.
+`WorldMetrics` is descriptive: dimensions, land/water fractions, mean delivered
+rain, wetland count, biome counts, and water-pixel mismatch count. It does not
+contain seam or rain-shadow gates. `FixtureInvariantMetrics` contains only
+controlled checks: translated seam-gradient delta, controlled ridge rain-shadow
+ratio plus equal-upwind-supply flag, and wetland/open-water mismatches.
+`runAcceptance` uses these hard fixture predicates only.
 
-Seeded fixture regressions check array shape, finite elevation in `[0,100]`,
-nonnegative seasonal delivered-rain values, valid mask values `{0,1,2}`, and
-byte-range categorical IDs. These are data-integrity checks only. Biome counts,
-land/water fractions, and natural-world morphology are descriptive, never
-universal pass thresholds. There is no whole-world acceptance claim before
-workstream 15 binds the actual pipeline and painters.
+The seam fixture uses a non-symmetric five-gradient neighborhood with offsets
+`[-2,-1,0,1,3]`. On every latitude row, it compares the seam neighborhood to the
+corresponding neighborhood translated half a longitude turn into the interior.
+The positive fixture is periodic under that translation; the negative fixture
+changes the seam-side cell and breaks the gradient correspondence. Same-row
+comparisons avoid comparing different latitude scales.
+
+The rain-shadow fixture describes a synthetic ridge at `ridgeColumn`, two
+equal-width windward/leeward strips, and equal representative upwind moisture
+supply for both seasonal lanes. It compares medians only for those controlled
+strips:
+
+`median(windward delivered rain) / max(1e-6, median(leeward delivered rain)) > 1`
+
+The reversed-rain fixture fails this predicate. This ratio is not applied to
+natural generated worlds. Separate dry and wet reference fixtures vary the
+rainfall scale; tests only verify their diagnostic rain totals are ordered.
+
+`createAllLandDrainageFixture()` is a static test input: all cells are land, the
+elevation field forms a non-flat slope toward one explicit low outlet, and the
+outlet mask has one marked cell. It tests fixture shape and outlet policy inputs
+only. It does not claim that production drainage routes this field correctly; #2
+must bind and test the actual drainage output.
 
 ## Reproducible browser benchmark
 
-Use a build/revision with the real worker and world runner wired. Set a fixed
-seed and run the square `2048 × 2048` world with sea level `30`, dump rate `2`,
-and `10` pass pairs. Do one cold run, then at least three warm runs. Measure
-worker wall time separately from rainfall playback animation. Record:
+With the real worker/world runner wired, use seed `424242`, size `2048 × 2048`,
+sea level `30`, dump rate `2`, and `10` pass pairs. Run one cold sample and at
+least three warm samples. Playback animation time is separate from worker
+compute. `runBenchmark` preserves every sample's duration and instrumentation.
+Provide the metadata explicitly for each run:
 
-| Metadata          | Required entry                                                    |
-| ----------------- | ----------------------------------------------------------------- |
-| Revision and date | Git revision, local date                                          |
-| Host              | CPU model, OS/version, available memory                           |
-| Browser           | Name/version, headless or headed                                  |
-| World settings    | Seed, width/height, sea level, dump rate, pairs                   |
-| Timings           | Cold and each warm worker wall-time in ms                         |
-| Responsiveness    | Long-task count during compute; input/UI responsive yes/no        |
-| Trace             | Trace artifact path, or `unavailable` with reason                 |
-| Memory            | Peak incremental client+worker bytes or `unavailable` with reason |
-| Replay retention  | Snapshot count and retained bytes, including prefetched           |
+| Metadata | Required entry                                     |
+| -------- | -------------------------------------------------- |
+| CPU      | Model name                                         |
+| OS       | Name and version                                   |
+| Browser  | Name/version and headless or headed                |
+| Revision | Git revision                                       |
+| Date     | Local date                                         |
+| Settings | Seed, dimensions, sea level, dump rate, pass pairs |
 
-Run one additional rapid-change sequence while the largest run is active: start
-the fixed large world, submit two newer settings changes, and verify the latest
-request wins, stale work is cancelled/rejected, controls remain responsive, and
-no more than one replay snapshot is retained. Record traces or browser
-task-manager evidence. Do not infer per-worker peak memory from JS heap alone;
-write `unavailable` if the browser cannot measure combined memory.
+Each sample records worker wall time, main-thread long-task count, trace
+artifact path, peak combined client/worker memory, retained replay bytes and
+snapshot count, and responsiveness. Use `null` when an observation is
+unavailable; do not infer combined memory from JS heap alone.
 
-Review targets (not automatic acceptance gates until the reference desktop is
-named and real pipeline is connected): warm compute `≤10 s`, combined
-incremental peak `≤512 MiB`, zero main-thread world-compute long tasks, and at
-most one prefetched replay snapshot. Report raw measurements and obtain explicit
-budget sign-off for any exceeded or unmeasurable target.
+Target assessment has four explicit states: `pass`, `insufficient` (fewer than
+three warm samples), `unavailable` (required observations missing), and
+`over-budget`. The review targets are warm worker compute `≤10 s`, combined
+incremental peak `≤512 MiB`, zero main-thread world-compute long tasks, and no
+more than one prefetched replay snapshot. A measured overage is reported as
+`over-budget`, even when fewer than three samples exist. Missing evidence is
+never silently treated as a pass.
+
+For rapid-change evidence, issue the large run and then two newer settings
+changes while it is active. Workstream 15 must verify latest-request wins,
+stale-job cancellation, and responsiveness. That integration workstream owns the
+real browser trace and memory capture; this fixture harness does not fabricate
+trace or timing evidence.
 
 ## Visual evidence
 
-Run `npm exec -- vitest run tests/world-acceptance/acceptance.test.ts`. The
-diagnostic test writes `/tmp/opencode/world-acceptance/diagnostics.html`,
-generated from real harness reports for a passing fixture and a deliberate
-seam-defect fixture. Capture it with the cached headless browser (use a unique
-profile path):
+Run:
 
 ```sh
-/home/marion/.cache/ms-playwright/firefox-1532/firefox/firefox \
-  --headless --no-remote \
-  --profile /tmp/opencode/world-acceptance/firefox-profile \
-  --screenshot /tmp/opencode/world-acceptance/diagnostics.png \
-  file:///tmp/opencode/world-acceptance/diagnostics.html
+npm exec -- vitest run tests/world-acceptance/acceptance.test.ts
 ```
 
-Attach the image or a recording in the implementation PR. State that this is
-controlled fixture evidence, not live whole-world proof. Once app integration is
-available, capture its actual generated worlds and the performance run,
-including seed/settings/browser/revision and the route or command used.
+The test writes `/tmp/opencode/world-acceptance/diagnostics.html` from actual
+harness reports. Its plot displays raw fixture mean rain, seam delta, controlled
+rain-shadow ratio, biome-count bars, and named pass/fail checks for a positive
+fixture and a deliberate seam-defect fixture. Capture that generated HTML with
+the cached Firefox browser or the connected browser, saving evidence outside the
+repository. State the fixture and revision. This proves only the harness
+controls; after #2 binds the actual pipeline, capture live generated-world and
+performance diagnostics separately.

@@ -1,0 +1,37 @@
+{
+  "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/149.0.0.0 Safari/537.36",
+  "settings": {
+    "seed": 17,
+    "width": 2048,
+    "height": 2048,
+    "seaLevel": 30,
+    "dumpRate": 2,
+    "passes": 10
+  },
+  "computeMs": 10081.89999999106,
+  "computeClientBufferBytes": 58720256,
+  "longTaskObserverSupported": true,
+  "longTasks": [],
+  "replay": {
+    "pauseSnapshot": {
+      "count": 1,
+      "bytes": 16777216
+    },
+    "pullCalls": 1,
+    "maxPullsInFlight": 1,
+    "maxDeliveredNotDisplayedCount": 1,
+    "maxDeliveredNotDisplayedBytes": 16777216,
+    "displayedAfterResume": 1,
+    "sourceBuffersAccounted": "one transferred Float32Array buffer per delivered frame"
+  },
+  "limits": [
+    "Long-task records cover this tab main thread, not work inside the worker.",
+    "Replay bytes count exact transferred frame payloads retained by the controller before display; they exclude worker-private model arrays and runtime/object overhead.",
+    "Compute byte count is the returned client-owned typed-array payload size, not peak simultaneous worker+client memory."
+  ],
+  "snapshotBaseRevision": "89f9085e9d4fd8b6cf69dccb86b744c96697f765",
+  "implementationSnapshot": {
+    "description": "dirty integration worktree copied to scratch before instrumentation",
+    "sha256Manifest": "b4539857cdadc4f6c6d918475ce9bb9771234c83c33cdfee4b286dee75ce4666"
+  }
+}

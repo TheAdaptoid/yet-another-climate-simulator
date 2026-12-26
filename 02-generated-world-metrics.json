@@ -1,0 +1,647 @@
+{
+  "sourceRevision": "ce35d244dbdef5a6868c1db5f842fc9617ec8cde",
+  "settingsBase": {
+    "width": 128,
+    "height": 128,
+    "dumpRate": 2,
+    "passes": 5
+  },
+  "seedCases": [
+    1,
+    17,
+    29,
+    37
+  ],
+  "extremeCases": [
+    {
+      "seed": 1,
+      "seaLevel": 0
+    },
+    {
+      "seed": 1,
+      "seaLevel": 100
+    }
+  ],
+  "fieldUnits": {
+    "elevation": "normalized world elevation units",
+    "temperature": "°C seasonal mean",
+    "rainfall": "model units total delivered over both representative seasons; not mm",
+    "wetland": "biome IDs 3/4/5 (peatland/marsh/swamp)"
+  },
+  "gradientDefinition": "absolute difference in elevation across horizontal cardinal neighbors; seam is x=127↔0, interior includes other 127 horizontal pairs per row",
+  "paintWaterColorRgb": [
+    20,
+    101,
+    192
+  ],
+  "paintLayerStats": [
+    {
+      "case": "seed 1",
+      "layer": "altitude",
+      "blueWaterPixels": 10679,
+      "waterPixels": 10679,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 1",
+      "layer": "temperature",
+      "blueWaterPixels": 10679,
+      "waterPixels": 10679,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 1",
+      "layer": "rainfall",
+      "blueWaterPixels": 10679,
+      "waterPixels": 10679,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 1",
+      "layer": "biomes",
+      "blueWaterPixels": 10679,
+      "waterPixels": 10679,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 17",
+      "layer": "altitude",
+      "blueWaterPixels": 12162,
+      "waterPixels": 12162,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 17",
+      "layer": "temperature",
+      "blueWaterPixels": 12162,
+      "waterPixels": 12162,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 17",
+      "layer": "rainfall",
+      "blueWaterPixels": 12162,
+      "waterPixels": 12162,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 17",
+      "layer": "biomes",
+      "blueWaterPixels": 12162,
+      "waterPixels": 12162,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 29",
+      "layer": "altitude",
+      "blueWaterPixels": 10105,
+      "waterPixels": 10105,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 29",
+      "layer": "temperature",
+      "blueWaterPixels": 10105,
+      "waterPixels": 10105,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 29",
+      "layer": "rainfall",
+      "blueWaterPixels": 10105,
+      "waterPixels": 10105,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 29",
+      "layer": "biomes",
+      "blueWaterPixels": 10105,
+      "waterPixels": 10105,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 37",
+      "layer": "altitude",
+      "blueWaterPixels": 11634,
+      "waterPixels": 11634,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 37",
+      "layer": "temperature",
+      "blueWaterPixels": 11634,
+      "waterPixels": 11634,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 37",
+      "layer": "rainfall",
+      "blueWaterPixels": 11634,
+      "waterPixels": 11634,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "seed 37",
+      "layer": "biomes",
+      "blueWaterPixels": 11634,
+      "waterPixels": 11634,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "sea level 0 (low extreme)",
+      "layer": "altitude",
+      "blueWaterPixels": 2,
+      "waterPixels": 2,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "sea level 0 (low extreme)",
+      "layer": "temperature",
+      "blueWaterPixels": 2,
+      "waterPixels": 2,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "sea level 0 (low extreme)",
+      "layer": "rainfall",
+      "blueWaterPixels": 2,
+      "waterPixels": 2,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "sea level 0 (low extreme)",
+      "layer": "biomes",
+      "blueWaterPixels": 2,
+      "waterPixels": 2,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "sea level 100 (high extreme)",
+      "layer": "altitude",
+      "blueWaterPixels": 16384,
+      "waterPixels": 16384,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "sea level 100 (high extreme)",
+      "layer": "temperature",
+      "blueWaterPixels": 16384,
+      "waterPixels": 16384,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "sea level 100 (high extreme)",
+      "layer": "rainfall",
+      "blueWaterPixels": 16384,
+      "waterPixels": 16384,
+      "waterPixelMismatches": 0
+    },
+    {
+      "case": "sea level 100 (high extreme)",
+      "layer": "biomes",
+      "blueWaterPixels": 16384,
+      "waterPixels": 16384,
+      "waterPixelMismatches": 0
+    }
+  ],
+  "samples": [
+    {
+      "label": "seed 1",
+      "settings": {
+        "width": 128,
+        "height": 128,
+        "seed": 1,
+        "seaLevel": 30,
+        "dumpRate": 2,
+        "passes": 5
+      },
+      "landPixels": 5705,
+      "waterPixels": 10679,
+      "landFraction": 0.34820556640625,
+      "waterFraction": 0.65179443359375,
+      "landElevation": {
+        "min": 30.002439498901367,
+        "p10": 43.50519943237305,
+        "median": 47.25291442871094,
+        "p90": 61.550617980957036,
+        "max": 80.39527130126953
+      },
+      "landTemperatureC": {
+        "min": -43.2202262878418,
+        "p10": -36.990499114990236,
+        "median": -2.8156063556671143,
+        "p90": 20.512786865234375,
+        "max": 29.816146850585938
+      },
+      "landRainModelUnits": {
+        "min": 0,
+        "p10": 0,
+        "median": 0,
+        "p90": 16.743232345581056,
+        "max": 354.855224609375,
+        "mean": 9.262839931736787,
+        "maximumLandRain": 354.855224609375
+      },
+      "biomeCounts": [
+        10679,
+        2550,
+        532,
+        17,
+        68,
+        25,
+        660,
+        1347,
+        63,
+        43,
+        23,
+        15,
+        54,
+        18,
+        8,
+        161,
+        14,
+        107
+      ],
+      "wetlandPixels": 110,
+      "wetlandFractionOfLand": 0.019281332164767746,
+      "wetlandBiomePixels": {
+        "peatland": 17,
+        "marsh": 68,
+        "swamp": 25
+      },
+      "horizontalReliefGradientAbs": {
+        "seamMean": 2.8718803161755204,
+        "interiorMean": 2.7868438677991594,
+        "seamP90": 4.112902069091797,
+        "interiorP90": 4.212743759155273,
+        "seamSamples": 128,
+        "interiorSamples": 16256
+      }
+    },
+    {
+      "label": "seed 17",
+      "settings": {
+        "width": 128,
+        "height": 128,
+        "seed": 17,
+        "seaLevel": 30,
+        "dumpRate": 2,
+        "passes": 5
+      },
+      "landPixels": 4222,
+      "waterPixels": 12162,
+      "landFraction": 0.2576904296875,
+      "waterFraction": 0.7423095703125,
+      "landElevation": {
+        "min": 30.0020809173584,
+        "p10": 33.036429214477536,
+        "median": 45.715768814086914,
+        "p90": 63.1701602935791,
+        "max": 80.281005859375
+      },
+      "landTemperatureC": {
+        "min": -47.43821716308594,
+        "p10": -31.017105484008788,
+        "median": 2.788156032562256,
+        "p90": 21.36752281188965,
+        "max": 29.911022186279297
+      },
+      "landRainModelUnits": {
+        "min": 0,
+        "p10": 0,
+        "median": 0,
+        "p90": 35.91386871337891,
+        "max": 480.48779296875,
+        "mean": 15.248852995234886,
+        "maximumLandRain": 480.48779296875
+      },
+      "biomeCounts": [
+        12162,
+        1156,
+        715,
+        98,
+        143,
+        89,
+        425,
+        991,
+        80,
+        42,
+        40,
+        5,
+        77,
+        32,
+        17,
+        168,
+        12,
+        132
+      ],
+      "wetlandPixels": 330,
+      "wetlandFractionOfLand": 0.07816200852676457,
+      "wetlandBiomePixels": {
+        "peatland": 98,
+        "marsh": 143,
+        "swamp": 89
+      },
+      "horizontalReliefGradientAbs": {
+        "seamMean": 1.7375250570476055,
+        "interiorMean": 2.8997861452356113,
+        "seamP90": 3.5073925018310543,
+        "interiorP90": 4.48802375793457,
+        "seamSamples": 128,
+        "interiorSamples": 16256
+      }
+    },
+    {
+      "label": "seed 29",
+      "settings": {
+        "width": 128,
+        "height": 128,
+        "seed": 29,
+        "seaLevel": 30,
+        "dumpRate": 2,
+        "passes": 5
+      },
+      "landPixels": 6279,
+      "waterPixels": 10105,
+      "landFraction": 0.38323974609375,
+      "waterFraction": 0.61676025390625,
+      "landElevation": {
+        "min": 30.002138137817383,
+        "p10": 37.099632263183594,
+        "median": 46.697853088378906,
+        "p90": 62.4600959777832,
+        "max": 80.5309829711914
+      },
+      "landTemperatureC": {
+        "min": -49.65224075317383,
+        "p10": -40.202561950683595,
+        "median": -26.412841796875,
+        "p90": 3.4581685543060257,
+        "max": 29.838817596435547
+      },
+      "landRainModelUnits": {
+        "min": 0,
+        "p10": 0,
+        "median": 0,
+        "p90": 11.915077209472647,
+        "max": 512,
+        "mean": 7.7304897716381324,
+        "maximumLandRain": 512
+      },
+      "biomeCounts": [
+        10105,
+        4544,
+        876,
+        42,
+        57,
+        23,
+        87,
+        273,
+        98,
+        32,
+        15,
+        10,
+        70,
+        11,
+        5,
+        61,
+        3,
+        72
+      ],
+      "wetlandPixels": 122,
+      "wetlandFractionOfLand": 0.01942984551680204,
+      "wetlandBiomePixels": {
+        "peatland": 42,
+        "marsh": 57,
+        "swamp": 23
+      },
+      "horizontalReliefGradientAbs": {
+        "seamMean": 2.5319982282817364,
+        "interiorMean": 2.653847851690343,
+        "seamP90": 3.6636966705322265,
+        "interiorP90": 4.179097890853882,
+        "seamSamples": 128,
+        "interiorSamples": 16256
+      }
+    },
+    {
+      "label": "seed 37",
+      "settings": {
+        "width": 128,
+        "height": 128,
+        "seed": 37,
+        "seaLevel": 30,
+        "dumpRate": 2,
+        "passes": 5
+      },
+      "landPixels": 4750,
+      "waterPixels": 11634,
+      "landFraction": 0.2899169921875,
+      "waterFraction": 0.7100830078125,
+      "landElevation": {
+        "min": 30.012662887573242,
+        "p10": 39.26669425964356,
+        "median": 46.4465446472168,
+        "p90": 60.56126594543458,
+        "max": 80.07923126220703
+      },
+      "landTemperatureC": {
+        "min": -43.42155075073242,
+        "p10": -36.82193717956543,
+        "median": -7.328510999679565,
+        "p90": 18.985455894470217,
+        "max": 29.913497924804688
+      },
+      "landRainModelUnits": {
+        "min": 0,
+        "p10": 0,
+        "median": 0,
+        "p90": 28.406707763671882,
+        "max": 325.039306640625,
+        "mean": 12.871537632292137,
+        "maximumLandRain": 325.039306640625
+      },
+      "biomeCounts": [
+        11634,
+        2260,
+        510,
+        52,
+        100,
+        10,
+        352,
+        823,
+        146,
+        45,
+        26,
+        20,
+        88,
+        21,
+        18,
+        144,
+        13,
+        122
+      ],
+      "wetlandPixels": 162,
+      "wetlandFractionOfLand": 0.034105263157894736,
+      "wetlandBiomePixels": {
+        "peatland": 52,
+        "marsh": 100,
+        "swamp": 10
+      },
+      "horizontalReliefGradientAbs": {
+        "seamMean": 1.8350179428234696,
+        "interiorMean": 2.680650904009258,
+        "seamP90": 3.7593517303466797,
+        "interiorP90": 4.226935386657715,
+        "seamSamples": 128,
+        "interiorSamples": 16256
+      }
+    },
+    {
+      "label": "sea level 0 (low extreme)",
+      "settings": {
+        "width": 128,
+        "height": 128,
+        "seed": 1,
+        "seaLevel": 0,
+        "dumpRate": 2,
+        "passes": 5
+      },
+      "landPixels": 16382,
+      "waterPixels": 2,
+      "landFraction": 0.9998779296875,
+      "waterFraction": 0.0001220703125,
+      "landElevation": {
+        "min": 0.005400070920586586,
+        "p10": 13.227890396118164,
+        "median": 19.56614112854004,
+        "p90": 51.79668388366699,
+        "max": 80.39527130126953
+      },
+      "landTemperatureC": {
+        "min": -54.92022705078125,
+        "p10": -46.56029205322265,
+        "median": -14.705870628356934,
+        "p90": 14.587784767150877,
+        "max": 29.769241333007812
+      },
+      "landRainModelUnits": {
+        "min": 0,
+        "p10": 0,
+        "median": 0,
+        "p90": 0,
+        "max": 5.061812877655029,
+        "mean": 0.0014288115015310503,
+        "maximumLandRain": 5.061812877655029
+      },
+      "biomeCounts": [
+        2,
+        7627,
+        3991,
+        0,
+        0,
+        0,
+        1181,
+        3581,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "wetlandPixels": 0,
+      "wetlandFractionOfLand": 0,
+      "wetlandBiomePixels": {
+        "peatland": 0,
+        "marsh": 0,
+        "swamp": 0
+      },
+      "horizontalReliefGradientAbs": {
+        "seamMean": 2.833186105825007,
+        "interiorMean": 2.7331523968059916,
+        "seamP90": 4.112902069091797,
+        "interiorP90": 4.156877517700195,
+        "seamSamples": 128,
+        "interiorSamples": 16256
+      }
+    },
+    {
+      "label": "sea level 100 (high extreme)",
+      "settings": {
+        "width": 128,
+        "height": 128,
+        "seed": 1,
+        "seaLevel": 100,
+        "dumpRate": 2,
+        "passes": 5
+      },
+      "landPixels": 0,
+      "waterPixels": 16384,
+      "landFraction": 0,
+      "waterFraction": 1,
+      "landElevation": {
+        "min": null,
+        "p10": null,
+        "median": null,
+        "p90": null,
+        "max": null
+      },
+      "landTemperatureC": {
+        "min": null,
+        "p10": null,
+        "median": null,
+        "p90": null,
+        "max": null
+      },
+      "landRainModelUnits": {
+        "min": null,
+        "p10": null,
+        "median": null,
+        "p90": null,
+        "max": null,
+        "mean": null,
+        "maximumLandRain": 0
+      },
+      "biomeCounts": [
+        16384,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "wetlandPixels": 0,
+      "wetlandFractionOfLand": null,
+      "wetlandBiomePixels": {
+        "peatland": 0,
+        "marsh": 0,
+        "swamp": 0
+      },
+      "horizontalReliefGradientAbs": {
+        "seamMean": 2.909185008145869,
+        "interiorMean": 2.83110870839286,
+        "seamP90": 4.235985946655274,
+        "interiorP90": 4.272319793701172,
+        "seamSamples": 128,
+        "interiorSamples": 16256
+      }
+    }
+  ]
+}

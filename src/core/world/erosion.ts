@@ -1,11 +1,10 @@
 export type ErosionSize = { readonly width: number; readonly height: number };
 
 export type ErosionDrainage = {
-  readonly upstreamFirst: Uint32Array;
+  readonly order: Uint32Array;
   readonly downstream: Int32Array;
   readonly catchment: Uint32Array;
-  readonly water: Uint8Array;
-  readonly terminal: Uint8Array;
+  readonly terminalKind: Uint8Array;
 };
 
 export type ErosionInput = {
@@ -25,20 +24,57 @@ export type ErosionDiagnostics = {
   readonly terminalExport: number;
   readonly residual: number;
   readonly underwaterDeposit: number;
+  readonly quantizationBound: number;
 };
 
 const erosionCoefficient = 0.5;
 const maxChangePerIteration = 1;
 const defaultIterations = 3;
+const maxFloat32HalfUlp = 100 / 2 ** 24;
 
-function readField(values: ArrayLike<number>, index: number): number {
-  const value = values[index];
-  if (value === undefined) {
-    throw new RangeError(
-      `Drainage field has no value at index ${String(index)}`,
-    );
+function validateDrainage(input: ErosionInput, cells: number): void {
+  const { order, downstream, catchment, terminalKind } = input.drainage;
+  if (
+    input.elevation.length !== cells ||
+    order.length !== cells ||
+    downstream.length !== cells ||
+    catchment.length !== cells ||
+    terminalKind.length !== cells
+  ) {
+    throw new RangeError('Drainage fields must match the grid size');
   }
-  return value;
+
+  const position = new Uint32Array(cells);
+  position.fill(cells);
+  for (let offset = 0; offset < order.length; offset++) {
+    const index = Number(order[offset]);
+    if (index >= cells || position[index] !== cells) {
+      throw new RangeError('Drainage order must be a permutation of all cells');
+    }
+    position[index] = offset;
+  }
+
+  for (let index = 0; index < cells; index++) {
+    const receiver = Number(downstream[index]);
+    const kind = Number(terminalKind[index]);
+    const isTerminalKind = kind > 0;
+    if (receiver < -1 || receiver >= cells) {
+      throw new RangeError('Drainage receiver must be -1 or a cell index');
+    }
+    if (kind > 2 || (receiver === -1) !== isTerminalKind) {
+      throw new RangeError(
+        'Drainage terminal kind must be 0, 1, or 2 and match its receiver',
+      );
+    }
+    if (
+      receiver >= 0 &&
+      Number(position[index]) >= Number(position[receiver])
+    ) {
+      throw new RangeError(
+        'Drainage downstream receiver must be later in order',
+      );
+    }
+  }
 }
 
 export function erodeTerrain(input: ErosionInput): Float32Array {
@@ -49,22 +85,15 @@ export function erodeTerrainWithDiagnostics(
   input: ErosionInput,
 ): ErosionDiagnostics {
   const cells = input.size.width * input.size.height;
+  validateDrainage(input, cells);
+
   const elevation = input.elevation.slice();
   const iterations = input.iterations ?? defaultIterations;
   let totalCut = 0;
   let totalDeposit = 0;
   let terminalExport = 0;
+  let residual = 0;
   let underwaterDeposit = 0;
-
-  if (
-    input.elevation.length !== cells ||
-    input.drainage.catchment.length !== cells ||
-    input.drainage.downstream.length !== cells ||
-    input.drainage.water.length !== cells ||
-    input.drainage.terminal.length !== cells
-  ) {
-    throw new RangeError('Erosion fields must match the grid size');
-  }
 
   for (let iteration = 0; iteration < iterations; iteration++) {
     input.checkpoint();
@@ -72,24 +101,17 @@ export function erodeTerrainWithDiagnostics(
     const delta = new Float64Array(cells);
     const incoming = new Float64Array(cells);
 
-    for (const index of input.drainage.upstreamFirst) {
+    for (const index of input.drainage.order) {
       input.checkpoint();
-      if (index >= cells) {
-        throw new RangeError(
-          `Drainage order index ${String(index)} is outside the grid`,
-        );
-      }
-      const downstream = readField(input.drainage.downstream, index);
+      const downstream = Number(input.drainage.downstream[index]);
       const grade =
         downstream < 0
           ? 0
-          : Math.max(
-              0,
-              readField(snapshot, index) - readField(snapshot, downstream),
-            );
-      const area = readField(input.drainage.catchment, index) / cells;
+          : Math.max(0, Number(snapshot[index]) - Number(snapshot[downstream]));
+      const area = Number(input.drainage.catchment[index]) / cells;
       const capacity = erosionCoefficient * Math.sqrt(area) * grade;
-      const load = readField(incoming, index);
+      const load = Number(incoming[index]);
+      incoming[index] = 0;
       let cut = 0;
       let deposit = 0;
 
@@ -97,40 +119,40 @@ export function erodeTerrainWithDiagnostics(
         cut = Math.min(
           capacity - load,
           maxChangePerIteration,
-          readField(snapshot, index),
+          Number(snapshot[index]),
         );
-        delta[index] = readField(delta, index) - cut;
+        delta[index] = Number(delta[index]) - cut;
         totalCut += cut;
       } else if (load > capacity) {
         deposit = Math.min(
           load - capacity,
           maxChangePerIteration,
-          100 - readField(snapshot, index),
+          100 - Number(snapshot[index]),
         );
-        delta[index] = readField(delta, index) + deposit;
+        delta[index] = Number(delta[index]) + deposit;
         totalDeposit += deposit;
         if (
-          readField(input.drainage.water, index) > 0 ||
-          readField(snapshot, index) <= input.seaLevel
+          input.drainage.terminalKind[index] === 1 ||
+          Number(snapshot[index]) <= input.seaLevel
         ) {
           underwaterDeposit += deposit;
         }
       }
 
       const outgoing = load + cut - deposit;
-      if (downstream < 0 || readField(input.drainage.terminal, index) > 0) {
+      if (downstream < 0) {
         terminalExport += outgoing;
       } else {
-        incoming[downstream] = readField(incoming, downstream) + outgoing;
+        incoming[downstream] = Number(incoming[downstream]) + outgoing;
       }
     }
 
     for (let index = 0; index < cells; index++) {
-      elevation[index] = readField(snapshot, index) + readField(delta, index);
+      residual += Number(incoming[index]);
+      elevation[index] = Number(snapshot[index]) + Number(delta[index]);
     }
   }
 
-  const residual = totalCut - totalDeposit - terminalExport;
   return {
     elevation,
     cut: totalCut,
@@ -138,5 +160,6 @@ export function erodeTerrainWithDiagnostics(
     terminalExport,
     residual,
     underwaterDeposit,
+    quantizationBound: cells * iterations * maxFloat32HalfUlp,
   };
 }

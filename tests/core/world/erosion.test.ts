@@ -11,28 +11,39 @@ function makeInput(
   catchment: number[],
   downstream: number[],
   order: number[],
+  terminalKind?: number[],
 ): ErosionInput {
   const width = elevation.length;
   return {
     size: { width, height: 1 },
     elevation: Float32Array.from(elevation),
     drainage: {
-      catchment: Uint32Array.from(catchment),
+      order: Uint32Array.from(order),
       downstream: Int32Array.from(downstream),
-      upstreamFirst: Uint32Array.from(order),
-      water: Uint8Array.from(elevation.map((value) => (value <= 30 ? 1 : 0))),
-      terminal: Uint8Array.from(
-        downstream.map((value) => (value === -1 ? 1 : 0)),
+      catchment: Uint32Array.from(catchment),
+      terminalKind: Uint8Array.from(
+        terminalKind ??
+          downstream.map((value, index) => {
+            if (value !== -1) {
+              return 0;
+            }
+            return (elevation[index] ?? 0) <= 30 ? 1 : 2;
+          }),
       ),
     },
     neighbor: (index, dx, dy) => {
-      const x = index % width;
-      const nextX = x + dx;
-      return dy === 0 && nextX >= 0 && nextX < width ? nextX : -1;
+      if (dy !== 0) {
+        return -1;
+      }
+      return (index + dx + width) % width;
     },
     seaLevel: 30,
     checkpoint: () => undefined,
   };
+}
+
+function mass(values: Float32Array): number {
+  return values.reduce((total, value) => total + value, 0);
 }
 
 test('erodes a steep high-flow channel more than its flatter neighbor', () => {
@@ -54,25 +65,27 @@ test('erodes a steep high-flow channel more than its flatter neighbor', () => {
   expect(output.at(7)).toBeGreaterThan(50);
 });
 
-test('accounts for cuts, deposits, terminal export and underwater fill', () => {
+test('conserves one-pass Float32 relief through deposit and terminal export', () => {
   const input = makeInput(
     [90, 80, 70, 60, 40, 20, 10, 10],
     [8, 7, 6, 5, 4, 3, 2, 1],
     [1, 2, 3, 4, 5, 6, 7, -1],
     [0, 1, 2, 3, 4, 5, 6, 7],
+    [0, 0, 0, 0, 0, 0, 0, 1],
   );
-  const result = erodeTerrainWithDiagnostics({ ...input, seaLevel: 30 });
+  const beforeMass = mass(input.elevation);
+  const result = erodeTerrainWithDiagnostics({ ...input, iterations: 1 });
+  const representedReliefLoss = beforeMass - mass(result.elevation);
 
   expect(result.cut).toBeGreaterThan(0);
   expect(result.deposit).toBeGreaterThan(0);
   expect(result.underwaterDeposit).toBeGreaterThan(0);
-  expect(result.terminalExport).toBeGreaterThanOrEqual(0);
+  expect(result.terminalExport).toBeGreaterThan(0);
+  expect(result.residual).toBe(0);
   expect(
-    Math.abs(
-      result.cut - result.deposit - result.terminalExport - result.residual,
-    ),
-  ).toBeLessThanOrEqual(1e-5);
-  expect(result.residual).toBeLessThanOrEqual(1e-5);
+    Math.abs(representedReliefLoss - result.terminalExport - result.residual),
+  ).toBeLessThanOrEqual(result.quantizationBound);
+  expect(result.quantizationBound).toBeLessThan(0.001);
 });
 
 test('sums tributary loads before deciding at their shared downstream cell', () => {
@@ -82,11 +95,7 @@ test('sums tributary loads before deciding at their shared downstream cell', () 
     [2, 2, 3, -1],
     [0, 1, 2, 3],
   );
-  const result = erodeTerrainWithDiagnostics({
-    ...input,
-    iterations: 1,
-    elevation: Float32Array.from([70, 70, 50, 100]),
-  });
+  const result = erodeTerrainWithDiagnostics({ ...input, iterations: 1 });
 
   expect(result.cut).toBeGreaterThan(0);
   expect(result.deposit).toBeGreaterThan(0);
@@ -94,27 +103,53 @@ test('sums tributary loads before deciding at their shared downstream cell', () 
   expect(result.elevation[2]).toBeGreaterThan(50);
 });
 
-test('routes a seam-crossing channel deterministically', () => {
-  const input = makeInput(
-    [60, 40, 40, 40, 40, 40, 40, 20],
-    [8, 4, 4, 4, 4, 4, 4, 2],
-    [7, 2, 3, 4, 5, 6, 7, -1],
-    [0, 1, 2, 3, 4, 5, 6, 7],
+function seamFixture(start: number): ErosionInput {
+  const width = 8;
+  const channel = Array.from(
+    { length: 4 },
+    (_, step) => (start + step) % width,
   );
-  const seamInput: ErosionInput = {
-    ...input,
-    neighbor: (index, dx, dy) => {
-      if (dy !== 0) {
-        return -1;
-      }
-      return (index + dx + 8) % 8;
-    },
-  };
-  const first = erodeTerrain(seamInput);
-  const second = erodeTerrain(seamInput);
+  const elevation = new Array<number>(width).fill(45);
+  const catchment = new Array<number>(width).fill(0);
+  const downstream = new Array<number>(width).fill(-1);
+  const terminalKind = new Array<number>(width).fill(2);
 
-  expect(second).toEqual(first);
-  expect(first.at(7)).toBeGreaterThan(20);
+  const first = channel[0] ?? 0;
+  const second = channel[1] ?? 0;
+  const third = channel[2] ?? 0;
+  const fourth = channel[3] ?? 0;
+  elevation[first] = 75;
+  elevation[second] = 60;
+  elevation[third] = 45;
+  elevation[fourth] = 20;
+  catchment[first] = 4;
+  catchment[second] = 5;
+  catchment[third] = 6;
+  catchment[fourth] = 6;
+  terminalKind[fourth] = 1;
+  for (let step = 0; step < channel.length - 1; step++) {
+    const source = channel[step] ?? 0;
+    downstream[source] = channel[step + 1] ?? -1;
+    terminalKind[source] = 0;
+  }
+  const order = [
+    ...Array.from({ length: width }, (_, index) => index).filter(
+      (index) => !channel.includes(index),
+    ),
+    ...channel,
+  ];
+
+  return makeInput(elevation, catchment, downstream, order, terminalKind);
+}
+
+test('seam-crossing and rotated interior channels erode equivariantly', () => {
+  const seam = erodeTerrain(seamFixture(6));
+  const interior = erodeTerrain(seamFixture(2));
+
+  for (let index = 0; index < seam.length; index++) {
+    expect(interior[(index + 4) % seam.length]).toBe(seam[index]);
+  }
+  expect(seam[1]).toBeGreaterThan(20);
 });
 
 test('does not stripe a flat plateau', () => {
@@ -123,23 +158,44 @@ test('does not stripe a flat plateau', () => {
     [0, 0, 0, 0, 0, 0],
     [1, 2, 3, 4, 5, -1],
     [0, 1, 2, 3, 4, 5],
+    [0, 0, 0, 0, 0, 2],
   );
 
   expect(Array.from(erodeTerrain(input))).toEqual([40, 40, 40, 40, 40, 40]);
 });
 
-test('does not discard sediment when a full-height cell cannot accept fill', () => {
-  const input = makeInput([100, 100, 100], [3, 2, 1], [1, 2, -1], [0, 1, 2]);
-  const result = erodeTerrainWithDiagnostics(input);
+test('exports sediment that exceeds the per-cell deposition cap', () => {
+  const input = makeInput(
+    [90, 80, 60, 40],
+    [4, 3, 2, 1],
+    [1, 2, 3, -1],
+    [0, 1, 2, 3],
+    [0, 0, 0, 2],
+  );
+  const beforeMass = mass(input.elevation);
+  const result = erodeTerrainWithDiagnostics({ ...input, iterations: 1 });
 
-  expect(Array.from(result.elevation)).toEqual([100, 100, 100]);
-  expect(result.deposit).toBe(0);
-  expect(result.terminalExport).toBe(result.cut);
-  expect(result.residual).toBe(0);
+  expect(result.cut).toBeGreaterThan(0);
+  expect(result.deposit).toBe(1);
+  expect(result.terminalExport).toBeGreaterThan(0);
+  expect(
+    Math.abs(
+      beforeMass -
+        mass(result.elevation) -
+        result.terminalExport -
+        result.residual,
+    ),
+  ).toBeLessThanOrEqual(result.quantizationBound);
 });
 
 test('zero budget leaves relief unchanged and cancellation preserves input', () => {
-  const input = makeInput([50, 40, 30], [3, 2, 1], [1, 2, -1], [0, 1, 2]);
+  const input = makeInput(
+    [50, 40, 30],
+    [3, 2, 1],
+    [1, 2, -1],
+    [0, 1, 2],
+    [0, 0, 1],
+  );
   const original = input.elevation.slice();
   const zeroBudget = erodeTerrainWithDiagnostics({ ...input, iterations: 0 });
 
@@ -156,28 +212,90 @@ test('zero budget leaves relief unchanged and cancellation preserves input', () 
   expect(input.elevation).toEqual(original);
 });
 
-test('rejects malformed drainage field sizes and invalid graph indices', () => {
+test('rejects invalid graph permutations, receivers, and terminal kinds', () => {
   const input = makeInput([50, 40, 30], [3, 2, 1], [1, 2, -1], [0, 1, 2]);
-  const shortWater = {
+  const shortElevation = { ...input, elevation: Float32Array.of(50, 40) };
+  const shortOrder = {
     ...input,
-    drainage: { ...input.drainage, water: new Uint8Array(2) },
+    drainage: { ...input.drainage, order: Uint32Array.of(0, 1) },
+  };
+  const shortDownstream = {
+    ...input,
+    drainage: { ...input.drainage, downstream: Int32Array.of(1, 2) },
+  };
+  const shortCatchment = {
+    ...input,
+    drainage: { ...input.drainage, catchment: Uint32Array.of(3, 2) },
+  };
+  const shortTerminalKind = {
+    ...input,
+    drainage: { ...input.drainage, terminalKind: Uint8Array.of(0, 0) },
+  };
+  const duplicate = {
+    ...input,
+    drainage: { ...input.drainage, order: Uint32Array.of(0, 1, 1) },
   };
   const outOfBoundsOrder = {
     ...input,
-    drainage: { ...input.drainage, upstreamFirst: Uint32Array.of(3) },
+    drainage: { ...input.drainage, order: Uint32Array.of(0, 1, 3) },
   };
-  const outOfBoundsDownstream = {
+  const backwards = {
     ...input,
-    drainage: { ...input.drainage, downstream: Int32Array.of(99, 2, -1) },
+    drainage: {
+      ...input.drainage,
+      downstream: Int32Array.of(1, -1, 1),
+      terminalKind: Uint8Array.of(0, 2, 0),
+    },
+  };
+  const invalidReceiver = {
+    ...input,
+    drainage: { ...input.drainage, downstream: Int32Array.of(-2, 2, -1) },
+  };
+  const outOfBoundsReceiver = {
+    ...input,
+    drainage: { ...input.drainage, downstream: Int32Array.of(3, 2, -1) },
+  };
+  const terminalKindMismatch = {
+    ...input,
+    drainage: { ...input.drainage, terminalKind: Uint8Array.of(1, 0, 2) },
+  };
+  const invalidKind = {
+    ...input,
+    drainage: { ...input.drainage, terminalKind: Uint8Array.of(0, 0, 3) },
   };
 
-  expect(() => erodeTerrain(shortWater)).toThrow(
-    'Erosion fields must match the grid size',
+  expect(() => erodeTerrain(shortElevation)).toThrow(
+    'Drainage fields must match the grid size',
   );
+  expect(() => erodeTerrain(shortOrder)).toThrow(
+    'Drainage fields must match the grid size',
+  );
+  expect(() => erodeTerrain(shortDownstream)).toThrow(
+    'Drainage fields must match the grid size',
+  );
+  expect(() => erodeTerrain(shortCatchment)).toThrow(
+    'Drainage fields must match the grid size',
+  );
+  expect(() => erodeTerrain(shortTerminalKind)).toThrow(
+    'Drainage fields must match the grid size',
+  );
+  expect(() => erodeTerrain(duplicate)).toThrow('order must be a permutation');
   expect(() => erodeTerrain(outOfBoundsOrder)).toThrow(
-    'Drainage order index 3 is outside the grid',
+    'order must be a permutation',
   );
-  expect(() => erodeTerrain(outOfBoundsDownstream)).toThrow(
-    'Drainage field has no value at index 99',
+  expect(() => erodeTerrain(backwards)).toThrow(
+    'downstream receiver must be later',
+  );
+  expect(() => erodeTerrain(invalidReceiver)).toThrow(
+    'receiver must be -1 or a cell index',
+  );
+  expect(() => erodeTerrain(outOfBoundsReceiver)).toThrow(
+    'receiver must be -1 or a cell index',
+  );
+  expect(() => erodeTerrain(terminalKindMismatch)).toThrow(
+    'terminal kind must be 0, 1, or 2',
+  );
+  expect(() => erodeTerrain(invalidKind)).toThrow(
+    'terminal kind must be 0, 1, or 2',
   );
 });

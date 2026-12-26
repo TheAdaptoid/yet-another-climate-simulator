@@ -4,7 +4,6 @@ import type {
   BaseTerrain,
   BiomeFields,
   ClimateFields,
-  DrainageFields,
   WaterBalanceFields,
   WorldStages,
 } from '../../../src/core/explorer/world';
@@ -30,18 +29,18 @@ function makeFields() {
   const count = 64 * 64;
   const base: BaseTerrain = { elevation: new Float32Array(count).fill(25) };
   const relief: BaseTerrain = { elevation: new Float32Array(count).fill(50) };
-  const preDrainage: DrainageFields = {
+  const preDrainage: ReturnType<WorldStages['analyzeErosionDrainage']> = {
     downstream: new Int32Array(count).fill(-1),
     order: new Uint32Array(count),
     catchment: new Uint32Array(count).fill(1),
+    terminalKind: new Uint8Array(count),
+  };
+  const finalDrainage: ReturnType<WorldStages['analyzeBasinDrainage']> = {
+    downstream: new Int32Array(count).fill(0),
+    order: new Uint32Array(count),
     poolDepth: new Float32Array(count),
     slope: new Float32Array(count),
     basinId: new Int32Array(count).fill(-1),
-    terminalKind: new Uint8Array(count),
-  };
-  const finalDrainage: DrainageFields = {
-    ...preDrainage,
-    downstream: new Int32Array(count).fill(0),
   };
   const temperature: ClimateFields['temperature'] = [
     new Float32Array(count).fill(20),
@@ -76,13 +75,19 @@ function makeStages(
       checkpoint();
       return fields.base;
     },
-    analyzeDrainage(terrain, settingsValue, checkpoint) {
-      log.push(terrain === fields.base ? 'pre-drainage' : 'final-drainage');
+    analyzeErosionDrainage(terrain, settingsValue, checkpoint) {
+      log.push('pre-drainage');
+      expect(terrain).toBe(fields.base);
       expect(settingsValue.seaLevel).toBe(30);
       checkpoint();
-      return terrain === fields.base
-        ? fields.preDrainage
-        : fields.finalDrainage;
+      return fields.preDrainage;
+    },
+    analyzeBasinDrainage(terrain, settingsValue, checkpoint) {
+      log.push('final-drainage');
+      expect(terrain).toBe(fields.relief);
+      expect(settingsValue.seaLevel).toBe(30);
+      checkpoint();
+      return fields.finalDrainage;
     },
     erode(terrain, drainage, settingsValue, checkpoint) {
       log.push('erosion');

@@ -1,15 +1,7 @@
+import type { BasinDrainage } from './drainage';
+
 type Size = { readonly width: number; readonly height: number };
 type SeasonPair<T> = readonly [T, T];
-
-type Drainage = {
-  readonly downstream: Int32Array;
-  readonly order: Uint32Array;
-  readonly catchment: Uint32Array;
-  readonly poolDepth: Float32Array;
-  readonly basinId: Int32Array;
-  readonly slope: Float32Array;
-  readonly terminalKind?: Uint8Array;
-};
 
 type WaterBalanceInput = {
   readonly size: Size;
@@ -18,7 +10,7 @@ type WaterBalanceInput = {
   readonly seasonalC: SeasonPair<Float32Array>;
   readonly seasonalRain: SeasonPair<Float32Array>;
   readonly passes: number;
-  readonly drainage: Drainage;
+  readonly drainage: BasinDrainage;
 };
 
 export type WaterBalance = {
@@ -79,7 +71,7 @@ function horizontalNeighbors(index: number, width: number): [number, number] {
 
 function getBasins(
   size: Size,
-  drainage: Drainage,
+  drainage: BasinDrainage,
   elevation: Float32Array,
   seaLevel: number,
 ): Basin[] {

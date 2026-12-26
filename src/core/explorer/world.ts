@@ -1,3 +1,5 @@
+import type { BasinDrainage, ErosionDrainage } from '../hydrology/drainage';
+
 export const climateModelVersion = 'climate-v1';
 
 export type SeasonPair<T> = readonly [T, T];
@@ -14,16 +16,6 @@ export type WorldSettings = {
 export type Checkpoint = () => void;
 
 export type BaseTerrain = { readonly elevation: Float32Array };
-
-export type DrainageFields = {
-  readonly downstream: Int32Array;
-  readonly order: Uint32Array;
-  readonly catchment: Uint32Array;
-  readonly poolDepth: Float32Array;
-  readonly slope: Float32Array;
-  readonly basinId: Int32Array;
-  readonly terminalKind: Uint8Array;
-};
 
 export type ClimateFields = {
   /** Seasonal mean air temperature in degrees Celsius. */
@@ -59,14 +51,19 @@ export type WorldStages = {
     settings: WorldSettings,
     checkpoint: Checkpoint,
   ) => BaseTerrain;
-  readonly analyzeDrainage: (
+  readonly analyzeErosionDrainage: (
     terrain: BaseTerrain,
     settings: WorldSettings,
     checkpoint: Checkpoint,
-  ) => DrainageFields;
+  ) => ErosionDrainage;
+  readonly analyzeBasinDrainage: (
+    terrain: BaseTerrain,
+    settings: WorldSettings,
+    checkpoint: Checkpoint,
+  ) => BasinDrainage;
   readonly erode: (
     terrain: BaseTerrain,
-    drainage: DrainageFields,
+    drainage: ErosionDrainage,
     settings: WorldSettings,
     checkpoint: Checkpoint,
   ) => BaseTerrain;
@@ -77,7 +74,7 @@ export type WorldStages = {
   ) => ClimateFields;
   readonly balanceWater: (
     terrain: BaseTerrain,
-    drainage: DrainageFields,
+    drainage: BasinDrainage,
     climate: ClimateFields,
     settings: WorldSettings,
     checkpoint: Checkpoint,
@@ -221,7 +218,7 @@ export function createWorldRunner(stages: WorldStages): WorldRunner {
     cachedRelief = undefined;
     const base = stages.buildBase(settings, checkpoint);
     checkpoint();
-    const preErosionDrainage = stages.analyzeDrainage(
+    const preErosionDrainage = stages.analyzeErosionDrainage(
       base,
       settings,
       checkpoint,
@@ -240,7 +237,7 @@ export function createWorldRunner(stages: WorldStages): WorldRunner {
     const normalized = normalizeWorldSettings(settings);
     checkpoint();
     const relief = prepareRelief(normalized, checkpoint);
-    const finalDrainage = stages.analyzeDrainage(
+    const finalDrainage = stages.analyzeBasinDrainage(
       relief,
       normalized,
       checkpoint,

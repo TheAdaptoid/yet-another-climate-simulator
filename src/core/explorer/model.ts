@@ -3,8 +3,11 @@ import { computeForcing } from '../climate/forcing';
 import { computeTemperature } from '../climate/temperature';
 import type { RainTransport } from '../climate/transport';
 import { createRainTransport } from '../climate/transport';
-import type { Drainage } from '../hydrology/drainage';
-import { analyzeDrainage } from '../hydrology/drainage';
+import type { DrainageInput, ErosionDrainage } from '../hydrology/drainage';
+import {
+  analyzeBasinDrainage,
+  analyzeErosionDrainage,
+} from '../hydrology/drainage';
 import { computeWaterBalance } from '../hydrology/waterBalance';
 import { erodeTerrain } from '../world/erosion';
 import { latitudeAtRow, neighborIndex, wrappedDeltaX } from '../world/grid';
@@ -13,7 +16,6 @@ import { applyVolcanism } from '../world/volcanism';
 import type {
   BaseTerrain,
   Checkpoint,
-  DrainageFields,
   ExplorerWorld,
   SeasonPair,
   WorldSettings,
@@ -47,18 +49,21 @@ function neighbors(
   return (index, dx, dy) => neighborIndex(size, index, dx, dy);
 }
 
-function drainageFor(terrain: BaseTerrain, settings: WorldSettings): Drainage {
-  return analyzeDrainage({
+function drainageInput(
+  terrain: BaseTerrain,
+  settings: WorldSettings,
+): DrainageInput {
+  return {
     size: settings,
     elevation: terrain.elevation,
     seaLevel: settings.seaLevel,
     neighbor: neighbors(settings),
-  });
+  };
 }
 
 function erode(
   terrain: BaseTerrain,
-  drainage: DrainageFields,
+  drainage: ErosionDrainage,
   settings: WorldSettings,
   checkpoint: Checkpoint,
 ): BaseTerrain {
@@ -143,7 +148,12 @@ export function createClimateModel(): ClimateModel {
 
   const { prepareRelief, runWorld } = createWorldRunner({
     buildBase,
-    analyzeDrainage: drainageFor,
+    analyzeErosionDrainage(terrain, settings) {
+      return analyzeErosionDrainage(drainageInput(terrain, settings));
+    },
+    analyzeBasinDrainage(terrain, settings) {
+      return analyzeBasinDrainage(drainageInput(terrain, settings));
+    },
     erode,
     modelClimate(terrain, settings, checkpoint) {
       const temperature = temperatureFor(terrain, settings);

@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { computeWaterBalance } from '../../../src/core/hydrology/waterBalance';
 
@@ -65,6 +65,31 @@ test('returns row-major output fields with bounded wetness and does not mutate i
     [...result.soilWetness].every((value) => value >= 0 && value <= 1),
   ).toBe(true);
   expect(input.seasonalRain[0]).toEqual(rainBefore);
+});
+
+test('reuses seasonal saturation storage without changing the wetland classification', () => {
+  const input = fixture(1, [10]);
+  input.seasonalC[1][0] = 30;
+  input.seasonalRain[0][0] = 3;
+  let allocatedGrids = 0;
+  class MeasuredFloat32Array extends Float32Array {
+    constructor(length: number) {
+      super(length);
+      if (this.length === input.width * input.height) {
+        allocatedGrids += 1;
+      }
+    }
+  }
+
+  vi.stubGlobal('Float32Array', MeasuredFloat32Array);
+  try {
+    const result = run(input);
+    expect(result.soilWetness[0]).toBe(0.5);
+    expect(result.wetland[0]).toBe(1);
+    expect(allocatedGrids).toBe(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test('base water takes mask precedence and is not classified as land wetland', () => {

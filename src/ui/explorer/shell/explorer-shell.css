@@ -1,0 +1,280 @@
+.explorer-shell {
+  --paper: #eceee4;
+  --surface: #fbfaf4;
+  --ink: #27392c;
+  --muted: #4f6152;
+  --rule: #cbd1bf;
+  --plot-rule: #8b9b89;
+  --wash: #e1e8d8;
+  --track: #c4cfb9;
+  --pine: #3b593d;
+  --pine-deep: #24392e;
+  --pine-pale: #e1e9d8;
+  --on-pine: #fff;
+  --pine-text: #e1e8d8;
+  --rail-control: #354f3b;
+  --rail-control-line: #92a586;
+  --rail-line: #60775e;
+  --control-line: #72836f;
+  --saffron: #ebbf71;
+  --focus: #81501e;
+  --error-on-pine: #ffd9d4;
+
+  min-block-size: 100vh;
+  padding: 0 clamp(1rem, 4vw, 4rem) 1.5rem;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
+  line-height: 1.5;
+}
+
+.explorer-shell *,
+.explorer-shell *::before,
+.explorer-shell *::after {
+  box-sizing: border-box;
+}
+
+.explorer-masthead {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 4.5rem;
+  margin-inline: calc(clamp(1rem, 4vw, 4rem) * -1);
+  padding-inline: clamp(1rem, 4vw, 4rem);
+  color: var(--pine-text);
+  background: var(--pine-deep);
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.explorer-contour-mark {
+  display: grid;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  place-items: center;
+  color: var(--saffron);
+}
+
+.explorer-contour-mark svg {
+  inline-size: 100%;
+  block-size: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.explorer-page-title {
+  margin: clamp(1.75rem, 4vw, 3.25rem) 0 clamp(1.5rem, 3vw, 2.5rem);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(2.15rem, 5vw, 4rem);
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  line-height: 1.06;
+}
+
+.explorer-atlas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(1.5rem, 3vw, 2.5rem);
+}
+
+.explorer-map {
+  min-inline-size: 0;
+}
+
+.explorer-map-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 1rem;
+  padding-block-end: 0.875rem;
+  border-block-end: 1px solid var(--rule);
+}
+
+.explorer-map-title-group h2,
+.explorer-settings h2 {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.explorer-dimensions {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.explorer-view-control {
+  flex: 0 0 auto;
+}
+
+.explorer-map-figure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 0.875rem;
+  margin: 0;
+}
+
+.explorer-plot-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.explorer-latitude-labels {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-block: 0.35rem;
+  color: var(--muted);
+  font-size: clamp(0.625rem, 1vw, 0.75rem);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.explorer-latitude-labels span:nth-child(2) {
+  align-self: end;
+  margin-block: auto;
+}
+
+.explorer-plot-surface {
+  min-inline-size: 0;
+  overflow: hidden;
+  border: 1px solid var(--plot-rule);
+  background: var(--surface);
+}
+
+.explorer-plot-surface > * {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 1;
+}
+
+.explorer-legend {
+  min-inline-size: 0;
+  color: var(--ink);
+}
+
+.explorer-playback {
+  margin-block-start: 1rem;
+}
+
+.explorer-settings {
+  min-inline-size: 0;
+  padding: clamp(1.25rem, 2.5vw, 1.75rem);
+  color: var(--pine-text);
+  background: var(--pine);
+}
+
+.explorer-settings h2 {
+  padding-block-end: 0.875rem;
+  border-block-end: 1px solid var(--rail-line);
+}
+
+.explorer-settings-content {
+  padding-block: 1rem;
+}
+
+.explorer-shell input,
+.explorer-shell select,
+.explorer-shell button,
+.explorer-shell textarea {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  font: inherit;
+}
+
+.explorer-settings input,
+.explorer-settings select,
+.explorer-settings textarea {
+  color: var(--on-pine);
+  border: 1px solid var(--rail-control-line);
+  background: var(--rail-control);
+}
+
+.explorer-settings button,
+.explorer-view-control button,
+.explorer-view-control select {
+  color: inherit;
+  border: 1px solid currentColor;
+  background: transparent;
+}
+
+.explorer-settings :focus-visible,
+.explorer-model-details summary:focus-visible {
+  outline: 3px solid var(--saffron);
+  outline-offset: 3px;
+}
+
+.explorer-view-control :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.explorer-playback :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.explorer-playback button {
+  padding-inline: 0.75rem;
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+  background: var(--surface);
+}
+
+.explorer-model-details {
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--rail-line);
+}
+
+.explorer-model-details summary {
+  min-block-size: 44px;
+  align-content: center;
+  color: var(--on-pine);
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.explorer-model-copy {
+  padding-block-start: 0.5rem;
+  color: var(--pine-text);
+}
+
+@media (min-width: 48rem) {
+  .explorer-atlas {
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 19rem);
+  }
+
+  .explorer-map-figure {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 17rem);
+  }
+}
+
+@media (min-width: 48rem) and (max-width: 70rem) {
+  .explorer-map-figure {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 25rem) {
+  .explorer-map-header {
+    align-items: start;
+    flex-direction: column;
+  }
+
+  .explorer-view-control {
+    inline-size: 100%;
+  }
+}

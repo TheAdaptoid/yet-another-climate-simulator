@@ -1,0 +1,168 @@
+[
+  {
+    "runOrder": "Candidate \u2192 control",
+    "control": {
+      "revision": "7f135558005f7bd5443ad49d5d2b313faee0cded",
+      "startToFinishColdMs": 15425,
+      "startToFinishWarmMs": [
+        8240,
+        8343,
+        8595
+      ],
+      "timeSampleCount": 53,
+      "medianSampleGapSeconds": 0.764,
+      "maxSampleGapSeconds": 0.86,
+      "treeBaseMiB": 443.03,
+      "treePeakMiB": 1127.67,
+      "treeIncrementalMiB": 684.64,
+      "tabBaseMiB": 36.45,
+      "tabPeakMiB": 755.08,
+      "tabIncrementalMiB": 718.63,
+      "review": {
+        "warmCompute": {
+          "status": "pass",
+          "observed": [
+            8239,
+            8343,
+            8595
+          ]
+        },
+        "memory": {
+          "status": "unavailable",
+          "observed": []
+        },
+        "mainThreadLongTasks": {
+          "status": "unavailable",
+          "observed": []
+        },
+        "replaySnapshots": {
+          "status": "unavailable",
+          "observed": []
+        }
+      }
+    },
+    "candidate": {
+      "revision": "0de883c75e2aa9478d14afacd9b833bdddfa1b3c",
+      "startToFinishColdMs": 15171,
+      "startToFinishWarmMs": [
+        8408,
+        8290,
+        8185
+      ],
+      "timeSampleCount": 53,
+      "medianSampleGapSeconds": 0.759,
+      "maxSampleGapSeconds": 0.885,
+      "treeBaseMiB": 440.66,
+      "treePeakMiB": 1044.0,
+      "treeIncrementalMiB": 603.35,
+      "tabBaseMiB": 36.99,
+      "tabPeakMiB": 671.91,
+      "tabIncrementalMiB": 634.92,
+      "review": {
+        "warmCompute": {
+          "status": "pass",
+          "observed": [
+            8408,
+            8289,
+            8185
+          ]
+        },
+        "memory": {
+          "status": "unavailable",
+          "observed": []
+        },
+        "mainThreadLongTasks": {
+          "status": "unavailable",
+          "observed": []
+        },
+        "replaySnapshots": {
+          "status": "unavailable",
+          "observed": []
+        }
+      }
+    }
+  },
+  {
+    "runOrder": "Control \u2192 candidate",
+    "control": {
+      "revision": "7f135558005f7bd5443ad49d5d2b313faee0cded",
+      "startToFinishColdMs": 15471,
+      "startToFinishWarmMs": [
+        8416,
+        8842,
+        11165
+      ],
+      "timeSampleCount": 55,
+      "medianSampleGapSeconds": 0.756,
+      "maxSampleGapSeconds": 1.565,
+      "treeBaseMiB": 441.75,
+      "treePeakMiB": 1102.32,
+      "treeIncrementalMiB": 660.57,
+      "tabBaseMiB": 37.0,
+      "tabPeakMiB": 731.11,
+      "tabIncrementalMiB": 694.11,
+      "review": {
+        "warmCompute": {
+          "status": "over-budget",
+          "observed": [
+            8415,
+            8842,
+            11164
+          ]
+        },
+        "memory": {
+          "status": "unavailable",
+          "observed": []
+        },
+        "mainThreadLongTasks": {
+          "status": "unavailable",
+          "observed": []
+        },
+        "replaySnapshots": {
+          "status": "unavailable",
+          "observed": []
+        }
+      }
+    },
+    "candidate": {
+      "revision": "0de883c75e2aa9478d14afacd9b833bdddfa1b3c",
+      "startToFinishColdMs": 15179,
+      "startToFinishWarmMs": [
+        8261,
+        8303,
+        8273
+      ],
+      "timeSampleCount": 54,
+      "medianSampleGapSeconds": 0.744,
+      "maxSampleGapSeconds": 0.844,
+      "treeBaseMiB": 440.54,
+      "treePeakMiB": 1047.24,
+      "treeIncrementalMiB": 606.7,
+      "tabBaseMiB": 36.42,
+      "tabPeakMiB": 673.9,
+      "tabIncrementalMiB": 637.48,
+      "review": {
+        "warmCompute": {
+          "status": "pass",
+          "observed": [
+            8260,
+            8302,
+            8273
+          ]
+        },
+        "memory": {
+          "status": "unavailable",
+          "observed": []
+        },
+        "mainThreadLongTasks": {
+          "status": "unavailable",
+          "observed": []
+        },
+        "replaySnapshots": {
+          "status": "unavailable",
+          "observed": []
+        }
+      }
+    }
+  }
+]

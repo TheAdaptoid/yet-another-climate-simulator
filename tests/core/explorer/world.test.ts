@@ -221,8 +221,8 @@ describe('createWorldRunner', () => {
       'base',
       'pre-drainage',
       'erosion',
-      'final-drainage',
       'climate',
+      'final-drainage',
       'water',
       'biomes',
     ]);
@@ -312,5 +312,28 @@ describe('createWorldRunner', () => {
 
     expect(() => runWorld(settings(), checkpoint)).toThrow('cancelled');
     expect(log).toEqual(['base', 'pre-drainage']);
+  });
+
+  it('skips final drainage when generation is cancelled after climate', () => {
+    const log: string[] = [];
+    const stages = makeStages(log, makeFields());
+    let climateReady = false;
+    const { runWorld } = createWorldRunner({
+      ...stages,
+      modelClimate(...args) {
+        const climate = stages.modelClimate(...args);
+        climateReady = true;
+        return climate;
+      },
+    });
+
+    expect(() =>
+      runWorld(settings(), () => {
+        if (climateReady) {
+          throw new Error('cancelled');
+        }
+      }),
+    ).toThrow('cancelled');
+    expect(log).toEqual(['base', 'pre-drainage', 'erosion', 'climate']);
   });
 });

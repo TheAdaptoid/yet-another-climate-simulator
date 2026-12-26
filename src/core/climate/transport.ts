@@ -136,8 +136,10 @@ function makeLanes(height: number): DirectionLanes[] {
  */
 export function createRainTransport(input: RainTransportInput): RainTransport {
   const { width, height } = input.size;
+  const { elevation, seaLevel, dumpRate } = input;
   const cellCount = width * height;
   const capacity = Math.max(4, Math.min(32, width / 4));
+  const dumpThreshold = capacity * 0.6;
   const rain0 = new Float32Array(cellCount);
   const rain1 = new Float32Array(cellCount);
   const seasonalRain: SeasonPair<Float32Array> = [rain0, rain1];
@@ -161,49 +163,64 @@ export function createRainTransport(input: RainTransportInput): RainTransport {
     const rowForcing = input.forcing[season];
     const eastWeight = Number(rowForcing.eastboundWeight[row]);
     const directionWeight = direction === 1 ? eastWeight : 1 - eastWeight;
-    const evaporationFactor = Number(rowForcing.evaporationFactor[row]);
+    const evaporationWeight =
+      directionWeight * Number(rowForcing.evaporationFactor[row]);
     const rainoutFactor = Number(rowForcing.rainoutFactor[row]);
 
-    for (let offset = 0; offset < width; offset++) {
-      const column =
-        (Number(anchors[row]) + direction * offset + width * 2) % width;
-      const previousColumn = (column - direction + width) % width;
-      const index = base + column;
-      const previousIndex = base + previousColumn;
-      const surface = Math.max(Number(input.elevation[index]), input.seaLevel);
-      const previousSurface = Math.max(
-        Number(input.elevation[previousIndex]),
-        input.seaLevel,
-      );
+    let column = Number(anchors[row]);
+    const previousColumn = (column - direction + width) % width;
+    let previousSurface = Math.max(
+      Number(elevation[base + previousColumn]),
+      seaLevel,
+    );
+    let { evaporated, delivered, overflow, storage, minStorage, maxStorage } =
+      ledger;
 
-      if (Number(input.elevation[index]) <= input.seaLevel) {
+    for (let offset = 0; offset < width; offset++) {
+      const index = base + column;
+      const height = Number(elevation[index]);
+
+      if (height <= seaLevel) {
         const temperatureScale = clamp(
           1 + Number(temperature[index]) / 40,
           0.2,
           1.8,
         );
-        const evaporation =
-          directionWeight * evaporationFactor * temperatureScale;
-        const available = ledger.storage + evaporation;
-        const overflow = Math.max(0, available - capacity);
-        ledger.evaporated += evaporation;
-        ledger.overflow += overflow;
-        ledger.storage = available - overflow;
+        const evaporation = evaporationWeight * temperatureScale;
+        const available = storage + evaporation;
+        const excess = Math.max(0, available - capacity);
+        evaporated += evaporation;
+        overflow += excess;
+        storage = available - excess;
+        previousSurface = seaLevel;
       } else {
-        const climb = Math.max(0, surface - previousSurface);
+        const climb = Math.max(0, height - previousSurface);
         let desired = rainoutFactor * (0.5 + 0.8 * climb);
-        if (ledger.storage > capacity * 0.6) {
-          desired *= input.dumpRate;
+        if (storage > dumpThreshold) {
+          desired *= dumpRate;
         }
-        const delivered = Math.min(ledger.storage, desired);
-        ledger.storage -= delivered;
-        ledger.delivered += delivered;
-        rain[index] = Number(rain[index]) + delivered;
+        const deposited = Math.min(storage, desired);
+        storage -= deposited;
+        delivered += deposited;
+        rain[index] = Number(rain[index]) + deposited;
+        previousSurface = height;
       }
 
-      ledger.minStorage = Math.min(ledger.minStorage, ledger.storage);
-      ledger.maxStorage = Math.max(ledger.maxStorage, ledger.storage);
+      minStorage = Math.min(minStorage, storage);
+      maxStorage = Math.max(maxStorage, storage);
+      column += direction;
+      if (column === width) {
+        column = 0;
+      } else if (column < 0) {
+        column = width - 1;
+      }
     }
+    ledger.evaporated = evaporated;
+    ledger.delivered = delivered;
+    ledger.overflow = overflow;
+    ledger.storage = storage;
+    ledger.minStorage = minStorage;
+    ledger.maxStorage = maxStorage;
   }
 
   function step(): RainPass | null {

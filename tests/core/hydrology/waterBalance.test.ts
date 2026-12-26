@@ -287,3 +287,28 @@ test('a lake footprint must persist in the same cells through both seasons', () 
 
   expect([...run(input).waterMask]).toEqual([0, 0, 0, 0, 0, 0, 0]);
 });
+
+test('seam-adjacent basin roots share pond storage through longitude wrap', () => {
+  const input = fixture(5, [10, 10, 10, 10, 10]);
+  input.drainage.basinId.fill(-1);
+  input.drainage.basinId.set([11, -1, -1, -1, 11]);
+  input.drainage.poolDepth.set([2, 0, 0, 0, 1]);
+  input.seasonalRain[0].set([3.5, 0, 0, 0, 0.7]);
+  input.seasonalRain[1].set(input.seasonalRain[0]);
+  input.drainage.downstream[0] = 1;
+  input.drainage.downstream[4] = 3;
+  input.drainage.order.set([0, 4, 1, 3, 2]);
+
+  expect(run(input).soilWetness[4]).toBeGreaterThan(0);
+  expect([...run(input).waterMask]).toEqual([2, 0, 0, 0, 2]);
+});
+
+test('lake footprint wraps longitude but never connects across a pole', () => {
+  const input = fixture(5, [10, 10, 10, 10, 10, 10, 10, 10, 10, 10]);
+  input.drainage.basinId.set([11, -1, -1, -1, 11, 11, -1, -1, -1, 11]);
+  input.drainage.poolDepth.fill(1);
+  input.seasonalRain[0].set([3.5, 0, 0, 0, 3.5, 3.5, 0, 0, 0, 3.5]);
+  input.seasonalRain[1].set(input.seasonalRain[0]);
+
+  expect([...run(input).waterMask]).toEqual([2, 0, 0, 0, 2, 2, 0, 0, 0, 2]);
+});

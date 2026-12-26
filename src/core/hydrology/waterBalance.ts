@@ -66,6 +66,17 @@ function readValue(
   return values[index] ?? fallback;
 }
 
+function horizontalNeighbors(index: number, width: number): [number, number] {
+  if (width <= 1) {
+    return [-1, -1];
+  }
+  const x = index % width;
+  return [
+    x > 0 ? index - 1 : index + width - 1,
+    x + 1 < width ? index + 1 : index - width + 1,
+  ];
+}
+
 function getBasins(
   size: Size,
   drainage: Drainage,
@@ -88,10 +99,8 @@ function getBasins(
       visited[start] = 1;
       for (const index of queue) {
         cells.push(index);
-        const x = index % size.width;
         const neighbors = [
-          x > 0 ? index - 1 : -1,
-          x + 1 < size.width ? index + 1 : -1,
+          ...horizontalNeighbors(index, size.width),
           index - size.width,
           index + size.width,
         ];
@@ -252,10 +261,8 @@ function largestConnectedFootprint(
     visited.add(start);
     for (const index of queue) {
       component.push(index);
-      const x = index % size.width;
       const neighbors = [
-        x > 0 ? index - 1 : -1,
-        x + 1 < size.width ? index + 1 : -1,
+        ...horizontalNeighbors(index, size.width),
         index - size.width,
         index + size.width,
       ];

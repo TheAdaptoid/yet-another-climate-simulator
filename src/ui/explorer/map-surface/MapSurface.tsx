@@ -19,6 +19,7 @@ export function MapSurface({
   source,
   onUnavailable,
   onRecovered,
+  onPointerUp,
 }: MapSurfaceProps): ReactElement {
   const attachCanvas = useCallback(
     (canvas: HTMLCanvasElement) => {
@@ -105,6 +106,7 @@ export function MapSurface({
       role="img"
       aria-label={title}
       aria-describedby={descriptionId}
+      onPointerUp={onPointerUp}
     />
   );
 }

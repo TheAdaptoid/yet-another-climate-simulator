@@ -1,3 +1,5 @@
+import type { PointerEventHandler } from 'react';
+
 export type CanvasFrame = {
   readonly width: number;
   readonly height: number;
@@ -14,4 +16,5 @@ export type MapSurfaceProps = {
   readonly source: FrameSource;
   readonly onUnavailable: () => void;
   readonly onRecovered?: () => void;
+  readonly onPointerUp?: PointerEventHandler<HTMLCanvasElement>;
 };

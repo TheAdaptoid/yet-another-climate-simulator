@@ -1,4 +1,6 @@
-import type { ReactElement } from 'react';
+import './cell-inspector.css';
+
+import type { KeyboardEvent, PointerEvent, ReactElement } from 'react';
 import {
   useCallback,
   useId,
@@ -11,7 +13,7 @@ import {
 import type { ExplorerWorld, WorldSettings } from '../../core/explorer/world';
 import { normalizeWorldSettings } from '../../core/explorer/world';
 import type { LayerId, LayerScale } from '../../core/map/layers';
-import { buildLegend, paintLayer } from '../../core/map/layers';
+import { biomeNames, buildLegend, paintLayer } from '../../core/map/layers';
 import { MapLegendPanel, MapViewSelect } from './map-controls/MapControls';
 import { MapSurface } from './map-surface/MapSurface';
 import type { CanvasFrame, FrameSource } from './map-surface/types';
@@ -45,6 +47,12 @@ type DisplayedWorld = {
   readonly scale: LayerScale;
 };
 
+type SelectedCell = {
+  readonly row: number;
+  readonly column: number;
+  readonly replayRainfall: number | undefined;
+};
+
 const layerNames: Record<LayerId, string> = {
   altitude: 'Altitude',
   temperature: 'Temperature',
@@ -61,6 +69,54 @@ const playbackPhases: Record<RainPlaybackStatus, PlaybackStatus['phase']> = {
   complete: 'complete',
   error: 'ready',
 };
+const cellMoves = new Map<string, readonly [number, number]>([
+  ['ArrowLeft', [0, -1]],
+  ['ArrowRight', [0, 1]],
+  ['ArrowUp', [-1, 0]],
+  ['ArrowDown', [1, 0]],
+]);
+
+function inspectCell(
+  world: ExplorerWorld,
+  row: number,
+  column: number,
+  rainfall: Float32Array | undefined,
+): SelectedCell {
+  const nextRow = Math.max(0, Math.min(world.height - 1, row));
+  const nextColumn = ((column % world.width) + world.width) % world.width;
+  return {
+    row: nextRow,
+    column: nextColumn,
+    replayRainfall: rainfall?.[nextRow * world.width + nextColumn],
+  };
+}
+
+function describeCell(
+  world: ExplorerWorld,
+  view: LayerId,
+  cell: SelectedCell,
+): string {
+  const index = cell.row * world.width + cell.column;
+  const water = world.waterMask[index];
+  if (water === 1) {
+    return 'Sea-level water';
+  }
+  if (water === 2) {
+    return 'Inland lake';
+  }
+  switch (view) {
+    case 'altitude':
+      return `Altitude: ${String(world.elevation[index])} normalized units`;
+    case 'temperature':
+      return `Temperature: ${String(world.temperature[index] ?? 0)} °C`;
+    case 'rainfall':
+      return cell.replayRainfall === undefined
+        ? `Rainfall: ${String(world.rainfall[index] ?? 0)} model units`
+        : `Cumulative rainfall: ${String(cell.replayRainfall)} model units`;
+    case 'biomes':
+      return `Biome: ${biomeNames[world.biomeIds[index] ?? 0] ?? 'Unknown'}`;
+  }
+}
 
 function toWorldSettings({
   size,
@@ -123,6 +179,8 @@ export function ClimateExplorer({
   const [playback, setPlayback] =
     useState<Omit<PlaybackStatus, 'reducedMotion'>>();
   const [playbackError, setPlaybackError] = useState<string>();
+  const [selection, setSelection] = useState<SelectedCell>();
+  const visibleRainfall = useRef<Float32Array>(undefined);
   const [source] = useState(createFrameChannel);
   const [attachedClient, setAttachedClient] = useState<ExplorerClient>();
   const replayRef = useRef<
@@ -130,10 +188,18 @@ export function ClimateExplorer({
   >(undefined);
   const sequence = useRef(0);
   const descriptionId = useId();
+  const inspectorHelpId = useId();
 
   const stopReplay = useCallback(() => {
     replayRef.current?.close();
     replayRef.current = undefined;
+  }, []);
+
+  const inspectStaticRainfall = useCallback(() => {
+    visibleRainfall.current = undefined;
+    setSelection(
+      (current) => current && { ...current, replayRainfall: undefined },
+    );
   }, []);
 
   const startRun = useCallback(
@@ -141,6 +207,7 @@ export function ClimateExplorer({
       const normalized = toWorldSettings(next);
       const id = ++sequence.current;
       stopReplay();
+      inspectStaticRainfall();
       setPlayback(undefined);
       setPlaybackError(undefined);
       setUpdating(true);
@@ -164,6 +231,15 @@ export function ClimateExplorer({
               rainMaxVisibleLand: world.maximumLandRain,
             },
           });
+          setSelection((current) =>
+            current
+              ? {
+                  row: Math.min(current.row, world.height - 1),
+                  column: Math.min(current.column, world.width - 1),
+                  replayRainfall: undefined,
+                }
+              : undefined,
+          );
           setView('biomes');
         },
         (reason: unknown) => {
@@ -179,7 +255,7 @@ export function ClimateExplorer({
         },
       );
     },
-    [stopReplay],
+    [inspectStaticRainfall, stopReplay],
   );
 
   const attach = useCallback(() => {
@@ -216,7 +292,7 @@ export function ClimateExplorer({
     setCanvasUnavailable(false);
   }, []);
 
-  function changeSettings(
+  function applySettings(
     client: ExplorerClient,
     next: RunSettingsValues,
   ): void {
@@ -236,10 +312,52 @@ export function ClimateExplorer({
 
   function selectView(next: LayerId): void {
     stopReplay();
+    inspectStaticRainfall();
     setPlayback(undefined);
     setPlaybackError(undefined);
     setView(next);
   }
+
+  function selectCell(world: ExplorerWorld, row: number, column: number): void {
+    setSelection(inspectCell(world, row, column, visibleRainfall.current));
+  }
+
+  function inspectPointer(
+    event: PointerEvent<HTMLCanvasElement>,
+    world: ExplorerWorld,
+  ): void {
+    if (event.button !== 0) {
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) {
+      return;
+    }
+    selectCell(
+      world,
+      Math.floor((y / rect.height) * world.height),
+      Math.floor((x / rect.width) * world.width),
+    );
+  }
+
+  function moveSelection(
+    event: KeyboardEvent<HTMLButtonElement>,
+    world: ExplorerWorld,
+  ): void {
+    const move = cellMoves.get(event.key);
+    if (!selection || !move) {
+      return;
+    }
+    event.preventDefault();
+    selectCell(world, selection.row + move[0], selection.column + move[1]);
+  }
+
+  const valueReadout =
+    displayed && selection
+      ? `Cell ${String(selection.column)}, ${String(selection.row)} · ${describeCell(displayed.world, view, selection)}`
+      : undefined;
 
   function openReplay(
     client: ExplorerClient,
@@ -260,8 +378,20 @@ export function ClimateExplorer({
           timer = requestAnimationFrame(tick);
         }
         if (state.frame && lastDrawn !== state.frame.totalSoFar) {
-          lastDrawn = state.frame.totalSoFar;
-          presentFrame(source, playingWorld, 'rainfall', lastDrawn);
+          const rainfall = state.frame.totalSoFar;
+          lastDrawn = rainfall;
+          visibleRainfall.current = rainfall;
+          setSelection(
+            (current) =>
+              current && {
+                ...current,
+                replayRainfall:
+                  rainfall[
+                    current.row * playingWorld.world.width + current.column
+                  ],
+              },
+          );
+          presentFrame(source, playingWorld, 'rainfall', rainfall);
         }
         if (state.error !== null) {
           setPlaybackError(state.error);
@@ -332,6 +462,7 @@ export function ClimateExplorer({
     playingWorld: DisplayedWorld,
   ): void {
     stopReplay();
+    inspectStaticRainfall();
     setPlaybackError(undefined);
     const total = playingWorld.settings.passes * 2;
     setPlayback({ phase, completed: phase === 'final' ? total : 0, total });
@@ -364,16 +495,37 @@ export function ClimateExplorer({
         plot={
           <>
             {displayed && (
-              <MapSurface
-                title={`${heading} map`}
-                descriptionId={descriptionId}
-                source={source}
-                onUnavailable={unavailable}
-                onRecovered={recovered}
-              />
+              <div
+                className="cell-inspector-plot"
+                hidden={canvasUnavailable}
+              >
+                <MapSurface
+                  title={`${heading} map`}
+                  descriptionId={descriptionId}
+                  source={source}
+                  onUnavailable={unavailable}
+                  onRecovered={recovered}
+                  onPointerUp={(event) => {
+                    inspectPointer(event, displayed.world);
+                  }}
+                />
+                {selection && (
+                  <span
+                    className="cell-inspector-marker"
+                    style={{
+                      left: `${String(((selection.column + 0.5) / displayed.world.width) * 100)}%`,
+                      top: `${String(((selection.row + 0.5) / displayed.world.height) * 100)}%`,
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
             )}
             {canvasUnavailable && (
-              <p role="status">
+              <p
+                className="cell-inspector-unavailable"
+                role="status"
+              >
                 Map image unavailable. The legend and settings are still
                 available.
               </p>
@@ -392,6 +544,42 @@ export function ClimateExplorer({
               mapDescriptionId={descriptionId}
             />
             <p id={descriptionId}>{dimensions}. Blue shows open water.</p>
+            {displayed && (
+              <div className="cell-inspector">
+                <button
+                  type="button"
+                  aria-describedby={inspectorHelpId}
+                  onClick={(event) => {
+                    if (!selection) {
+                      const { world } = displayed;
+                      selectCell(
+                        world,
+                        Math.floor(world.height / 2),
+                        Math.floor(world.width / 2),
+                      );
+                    }
+                    event.currentTarget.focus();
+                  }}
+                  onKeyDown={(event) => {
+                    moveSelection(event, displayed.world);
+                  }}
+                >
+                  Inspect cell
+                </button>
+                <span
+                  id={inspectorHelpId}
+                  hidden
+                >
+                  Use arrow keys to move the selected cell.
+                </span>
+                <output
+                  aria-label="Selected cell"
+                  aria-live="polite"
+                >
+                  {valueReadout}
+                </output>
+              </div>
+            )}
           </>
         }
         playback={
@@ -433,7 +621,7 @@ export function ClimateExplorer({
               <RunSettings
                 value={settings}
                 onChange={(next) => {
-                  changeSettings(attachedClient, next);
+                  applySettings(attachedClient, next);
                 }}
                 drawSeed={drawSeed}
               />
@@ -443,7 +631,7 @@ export function ClimateExplorer({
                   <button
                     type="button"
                     onClick={() => {
-                      startRun(attachedClient, settings);
+                      applySettings(attachedClient, settings);
                     }}
                   >
                     Retry generation

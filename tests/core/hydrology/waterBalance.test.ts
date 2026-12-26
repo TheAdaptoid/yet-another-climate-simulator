@@ -302,3 +302,16 @@ test('a basin only marks one connected inundated footprint at the common level',
 
   expect([...run(input).waterMask]).toEqual([0, 2, 0, 0, 0]);
 });
+
+test('basin redistribution does not route across the poles', () => {
+  const input = fixture(3, [10, 12, 12, 12, 12, 12, 10, 12, 12]);
+  input.drainage.basinId.fill(-1);
+  input.drainage.basinId[0] = 11;
+  input.drainage.basinId[6] = 11;
+  input.drainage.poolDepth[0] = 2;
+  input.drainage.poolDepth[6] = 2;
+  input.seasonalRain[0][0] = 3.5;
+  input.seasonalRain[1][0] = 3.5;
+
+  expect([...run(input).waterMask]).toEqual([2, 0, 0, 0, 0, 0, 0, 0, 0]);
+});

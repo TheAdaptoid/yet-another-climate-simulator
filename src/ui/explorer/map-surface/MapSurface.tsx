@@ -9,11 +9,16 @@ function isDomException(error: unknown): error is DOMException {
   return error instanceof DOMException;
 }
 
+function isRecoverablePaintError(error: unknown): error is DOMException {
+  return isDomException(error) && error.name === 'InvalidStateError';
+}
+
 export function MapSurface({
   title,
   descriptionId,
   source,
   onUnavailable,
+  onRecovered,
 }: MapSurfaceProps): ReactElement {
   const attachCanvas = useCallback(
     (canvas: HTMLCanvasElement) => {
@@ -24,6 +29,9 @@ export function MapSurface({
       let active = true;
       let unavailableReported = false;
       function reportUnavailable(): void {
+        if (unavailableReported) {
+          return;
+        }
         unavailableReported = true;
         canvas.removeAttribute('role');
         canvas.setAttribute('aria-hidden', 'true');
@@ -53,20 +61,29 @@ export function MapSurface({
       const drawingContext = context;
 
       function paint(frame: CanvasFrame): void {
-        if (!active || unavailableReported) {
+        if (!active) {
           return;
         }
 
         canvas.width = frame.width;
         canvas.height = frame.height;
-        const image = new ImageData(frame.rgba, frame.width, frame.height);
         try {
+          const image = new ImageData(frame.rgba, frame.width, frame.height);
           drawingContext.putImageData(image, 0, 0);
         } catch (error) {
-          if (!isDomException(error)) {
+          if (!isRecoverablePaintError(error)) {
             throw error;
           }
           reportUnavailable();
+          return;
+        }
+
+        if (unavailableReported) {
+          unavailableReported = false;
+          canvas.setAttribute('role', 'img');
+          canvas.removeAttribute('aria-hidden');
+          canvas.hidden = false;
+          onRecovered?.();
         }
       }
 
@@ -76,7 +93,7 @@ export function MapSurface({
         unsubscribe();
       };
     },
-    [onUnavailable, source],
+    [onRecovered, onUnavailable, source],
   );
 
   return (

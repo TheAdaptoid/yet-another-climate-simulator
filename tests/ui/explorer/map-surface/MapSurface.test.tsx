@@ -22,6 +22,7 @@ const putCalls: PutCall[] = [];
 let contextAvailable = true;
 let contextError: Error | null = null;
 let putError: Error | null = null;
+let imageDataError: Error | null = null;
 const cleanupCalls: string[] = [];
 
 function makeFrame(
@@ -71,6 +72,9 @@ class TestImageData {
   readonly height: number;
 
   constructor(data: Uint8ClampedArray, width: number, height: number) {
+    if (imageDataError) {
+      throw imageDataError;
+    }
     if (data.length !== width * height * 4) {
       throw new RangeError('RGBA byte count does not match frame dimensions');
     }
@@ -112,6 +116,7 @@ function renderSurface(
   source: FrameSource,
   onUnavailable: () => void = vi.fn(),
   title = 'Biomes map',
+  onRecovered?: () => void,
 ): ReturnType<typeof render> {
   return render(
     <>
@@ -120,6 +125,7 @@ function renderSurface(
         descriptionId="active-map-description"
         source={source}
         onUnavailable={onUnavailable}
+        {...(onRecovered ? { onRecovered } : {})}
       />
       <p id="active-map-description">2 by 3 cells. Blue is open water.</p>
       <button type="button">Change settings</button>
@@ -136,6 +142,7 @@ afterEach(() => {
   contextAvailable = true;
   contextError = null;
   putError = null;
+  imageDataError = null;
   vi.unstubAllGlobals();
 });
 
@@ -315,6 +322,60 @@ test('reports a recoverable DOM paint error once without swallowing invalid fram
   expect(screen.queryByRole('img', { name: 'Biomes map' })).toBeNull();
 });
 
+test('recovers on a later frame from the same source without resubscribing', () => {
+  stubCanvas();
+  const fixture = makeSource('recover');
+  const onUnavailable = vi.fn();
+  const onRecovered = vi.fn();
+  renderSurface(fixture.source, onUnavailable, 'Biomes map', onRecovered);
+
+  putError = new DOMException('temporary draw failure', 'InvalidStateError');
+  fixture.emit(makeFrame(2, 3, [1, 2, 3, 255]));
+  expect(onUnavailable).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Biomes map')).toHaveAttribute('hidden');
+  expect(onRecovered).not.toHaveBeenCalled();
+
+  putError = null;
+  const recoveredFrame = makeFrame(3, 2, [9, 8, 7, 255]);
+  fixture.emit(recoveredFrame);
+  fixture.emit(makeFrame(2, 2, [6, 5, 4, 255]));
+
+  expect(onUnavailable).toHaveBeenCalledTimes(1);
+  expect(onRecovered).toHaveBeenCalledTimes(1);
+  expect(cleanupCalls).toEqual([]);
+  expect(screen.getByRole('img', { name: 'Biomes map' })).not.toHaveAttribute(
+    'hidden',
+  );
+  expect([putCalls[0]?.width, putCalls[0]?.height]).toEqual([3, 2]);
+  expect(putCalls[0]?.data).toBe(recoveredFrame.rgba);
+});
+
+test('recovers from ImageData InvalidStateError without requiring a recovery callback', () => {
+  stubCanvas();
+  const fixture = makeSource('image-data-recover');
+  const onUnavailable = vi.fn();
+  renderSurface(fixture.source, onUnavailable);
+
+  imageDataError = new DOMException(
+    'temporary image data failure',
+    'InvalidStateError',
+  );
+  fixture.emit(makeFrame(2, 3, [1, 2, 3, 255]));
+  expect(onUnavailable).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Biomes map')).toHaveAttribute('hidden');
+
+  imageDataError = null;
+  const recoveredFrame = makeFrame(2, 3, [9, 8, 7, 255]);
+  fixture.emit(recoveredFrame);
+
+  expect(onUnavailable).toHaveBeenCalledTimes(1);
+  expect(cleanupCalls).toEqual([]);
+  expect(screen.getByRole('img', { name: 'Biomes map' })).not.toHaveAttribute(
+    'hidden',
+  );
+  expect(putCalls[0]?.data).toBe(recoveredFrame.rgba);
+});
+
 test('lets programmer errors from the canvas API propagate', () => {
   stubCanvas();
   const fixture = makeSource('programmer-error');
@@ -335,6 +396,23 @@ test('does not turn invalid frame data into an unavailable-context fallback', ()
   expect(() => {
     fixture.emit({ width: 2, height: 3, rgba: new Uint8ClampedArray(4) });
   }).toThrow(RangeError);
+  expect(onUnavailable).not.toHaveBeenCalled();
+  expect(screen.getByRole('img', { name: 'Biomes map' })).toBeVisible();
+});
+
+test('does not treat an ImageData IndexSizeError as a transient paint failure', () => {
+  stubCanvas();
+  const fixture = makeSource('invalid-image-data');
+  const onUnavailable = vi.fn();
+  renderSurface(fixture.source, onUnavailable);
+  imageDataError = new DOMException(
+    'frame dimensions do not match',
+    'IndexSizeError',
+  );
+
+  expect(() => {
+    fixture.emit(makeFrame(2, 3, [1, 2, 3, 255]));
+  }).toThrow('frame dimensions do not match');
   expect(onUnavailable).not.toHaveBeenCalled();
   expect(screen.getByRole('img', { name: 'Biomes map' })).toBeVisible();
 });

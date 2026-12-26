@@ -13,4 +13,5 @@ export type MapSurfaceProps = {
   readonly descriptionId: string;
   readonly source: FrameSource;
   readonly onUnavailable: () => void;
+  readonly onRecovered?: () => void;
 };

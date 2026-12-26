@@ -1,0 +1,30 @@
+{
+  "colors": {
+    "paper": "rgb(236, 238, 228)",
+    "button": "rgb(39, 57, 44)",
+    "text": "rgb(39, 57, 44)",
+    "outline": "rgb(129, 80, 30)",
+    "outlineWidth": "3px",
+    "outlineStyle": "solid"
+  },
+  "fallback": {
+    "wrapperHeight": 0,
+    "plotHeight": 58,
+    "browser": "Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0"
+  },
+  "seed": 37,
+  "size": 128,
+  "edge": "Cell 127, 0 \u00b7 Biome: Ice",
+  "wetCell": [
+    38,
+    57
+  ],
+  "finalRainfall": "Cell 38, 57 \u00b7 Rainfall: 325.039306640625 model units",
+  "cumulativeRainfall": "Cell 38, 57 \u00b7 Cumulative rainfall: 1.007857322692871 model units",
+  "temperature": "Cell 38, 57 \u00b7 Temperature: 14.20904541015625 \u00b0C",
+  "narrowViewport": {
+    "width": 400,
+    "clientWidth": 388,
+    "scrollWidth": 388
+  }
+}

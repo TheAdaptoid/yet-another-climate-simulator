@@ -106,17 +106,15 @@ function cardinalNeighborsInto(
   return count;
 }
 
-function findTerminals(input: DrainageInput): {
-  readonly terminalOrder: Uint32Array;
-  readonly terminalCount: number;
-  readonly terminalKind: Uint8Array;
-} {
+function findTerminals(
+  input: DrainageInput,
+  terminalOrder: Uint32Array,
+  queue: Uint32Array,
+): { readonly terminalCount: number; readonly terminalKind: Uint8Array } {
   const { elevation, seaLevel } = input;
   const count = elevation.length;
   const terminalKind = new Uint8Array(count);
-  const terminalOrder = new Uint32Array(count);
   let terminalCount = 0;
-  const queue = new Uint32Array(count);
   const neighbors = new Int32Array(4);
 
   for (let start = 0; start < count; start++) {
@@ -166,7 +164,7 @@ function findTerminals(input: DrainageInput): {
       terminalKind[index] = 0;
     }
   }
-  return { terminalOrder, terminalCount, terminalKind };
+  return { terminalCount, terminalKind };
 }
 
 function discoverFrom(
@@ -211,18 +209,22 @@ export function analyzeDrainage(input: DrainageInput): Drainage {
   const discovered = new Uint8Array(count);
   const order = new Uint32Array(count);
   const neighbors = new Int32Array(4);
-  const { terminalOrder, terminalCount, terminalKind } = findTerminals(input);
-  const heap: IndexHeap = { indices: new Uint32Array(count), size: 0 };
-  let discoveredCount = 0;
+  const traversal = new Uint32Array(count);
+  const { terminalCount, terminalKind } = findTerminals(
+    input,
+    order,
+    traversal,
+  );
+  const heap: IndexHeap = { indices: traversal, size: 0 };
+  let discoveredCount = terminalCount;
 
   for (let position = 0; position < terminalCount; position++) {
-    const terminal = readAt(terminalOrder, position);
+    const terminal = readAt(order, position);
     discovered[terminal] = 1;
     filled[terminal] =
       terminalKind[terminal] === 1
         ? input.seaLevel
         : readAt(elevation, terminal);
-    order[discoveredCount++] = terminal;
   }
 
   // All water roots have spill seaLevel, below every land cell, so the old
@@ -245,7 +247,7 @@ export function analyzeDrainage(input: DrainageInput): Drainage {
     }
   }
   for (let position = 0; position < terminalCount; position++) {
-    const terminal = readAt(terminalOrder, position);
+    const terminal = readAt(order, position);
     if (terminalKind[terminal] === 2) {
       pushHeap(heap, terminal, filled);
     }

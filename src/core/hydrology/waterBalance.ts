@@ -382,12 +382,11 @@ export function computeWaterBalance(input: WaterBalanceInput): WaterBalance {
     }
   }
 
-  const soilWetness = new Float32Array(count);
+  const soilWetness = seasonSaturation[0];
   const wetland = new Uint8Array(count);
   for (let index = 0; index < count; index++) {
     const first = readValue(seasonSaturation[0], index);
     const second = readValue(seasonSaturation[1], index);
-    soilWetness[index] = clamp((first + second) / 2, 0, 1);
     wetland[index] = classifyWetland(
       seasonSaturation,
       seasonalC,
@@ -395,6 +394,8 @@ export function computeWaterBalance(input: WaterBalanceInput): WaterBalance {
       waterMask,
       index,
     );
+    // Classification still needs both seasonal values at this cell.
+    soilWetness[index] = clamp((first + second) / 2, 0, 1);
   }
   return { soilWetness, wetland, waterMask };
 }

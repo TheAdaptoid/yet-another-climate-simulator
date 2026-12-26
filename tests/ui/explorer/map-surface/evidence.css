@@ -1,0 +1,115 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #17231f;
+  background: #f0f1eb;
+}
+
+body {
+  margin: 0;
+}
+
+.diagnostic {
+  box-sizing: border-box;
+  inline-size: min(100%, 58rem);
+  margin-inline: auto;
+  padding: 2rem;
+}
+
+.diagnostic h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+.diagnostic header p {
+  margin-block: 0.5rem 1.5rem;
+  color: #43524b;
+}
+
+.map-panel {
+  padding: 1rem;
+  border: 1px solid #b8c1b8;
+  background: #fff;
+}
+
+.map-panel h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+}
+
+.map-surface {
+  max-block-size: 60vh;
+  object-fit: contain;
+}
+
+.fixture-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+}
+
+.fixture-controls button {
+  min-block-size: 2.75rem;
+  padding-inline: 0.9rem;
+  border: 1px solid #47675c;
+  border-radius: 0.25rem;
+  color: #fff;
+  background: #315a4c;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fixture-controls button:focus-visible {
+  outline: 3px solid #ce5d31;
+  outline-offset: 3px;
+}
+
+.fixture-controls output {
+  font-variant-numeric: tabular-nums;
+}
+
+.fixture-description {
+  margin-block: 0.75rem 0;
+  color: #35483f;
+}
+
+.fixture-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fixture-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.fixture-swatch {
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+  border: 1px solid #69766f;
+}
+
+.unavailable {
+  margin-block: 1rem 0;
+  padding: 0.75rem;
+  border: 1px solid #a13e27;
+  color: #702613;
+  background: #fff2eb;
+}
+
+@media (max-width: 36rem) {
+  .diagnostic {
+    padding: 1rem;
+  }
+
+  .map-panel {
+    padding: 0.75rem;
+  }
+}

@@ -37,6 +37,7 @@ function makeFields() {
     poolDepth: new Float32Array(count),
     slope: new Float32Array(count),
     basinId: new Int32Array(count).fill(-1),
+    terminalKind: new Uint8Array(count),
   };
   const finalDrainage: DrainageFields = {
     ...preDrainage,
@@ -207,9 +208,9 @@ describe('createWorldRunner', () => {
   it('composes stages and returns display-ready temperature and rainfall', () => {
     const log: string[] = [];
     const fields = makeFields();
-    const runner = createWorldRunner(makeStages(log, fields));
+    const { runWorld } = createWorldRunner(makeStages(log, fields));
 
-    const actual = runner(settings(), () => undefined);
+    const actual = runWorld(settings(), () => undefined);
 
     expect(log).toEqual([
       'base',
@@ -238,7 +239,7 @@ describe('createWorldRunner', () => {
 
   it('uses the stored Float32 rainfall on visible land for the replay scale', () => {
     const fields = makeFields();
-    const actual = createWorldRunner(makeStages([], fields))(
+    const actual = createWorldRunner(makeStages([], fields)).runWorld(
       settings(),
       () => undefined,
     );
@@ -250,7 +251,7 @@ describe('createWorldRunner', () => {
   it('returns zero visible-land rainfall maximum when every cell is water', () => {
     const fields = makeFields();
     fields.water.waterMask.fill(1);
-    const actual = createWorldRunner(makeStages([], fields))(
+    const actual = createWorldRunner(makeStages([], fields)).runWorld(
       settings(),
       () => undefined,
     );
@@ -274,28 +275,28 @@ describe('createWorldRunner', () => {
     const stages = makeStages([], fields);
 
     expect(() =>
-      createWorldRunner({ ...stages, modelClimate: () => shorterWarmRain })(
-        settings(),
-        () => undefined,
-      ),
+      createWorldRunner({
+        ...stages,
+        modelClimate: () => shorterWarmRain,
+      }).runWorld(settings(), () => undefined),
     ).toThrow(RangeError);
     expect(() =>
-      createWorldRunner({ ...stages, modelClimate: () => shorterCoolRain })(
-        settings(),
-        () => undefined,
-      ),
+      createWorldRunner({
+        ...stages,
+        modelClimate: () => shorterCoolRain,
+      }).runWorld(settings(), () => undefined),
     ).toThrow(RangeError);
     expect(() =>
       createWorldRunner(
         makeStages([], { ...fields, climate: shorterTemperature }),
-      )(settings(), () => undefined),
+      ).runWorld(settings(), () => undefined),
     ).toThrow(RangeError);
   });
 
   it('checks cancellation between stages and stops before the next collaborator', () => {
     const log: string[] = [];
     const fields = makeFields();
-    const runner = createWorldRunner(makeStages(log, fields));
+    const { runWorld } = createWorldRunner(makeStages(log, fields));
     let checks = 0;
     function checkpoint(): void {
       checks += 1;
@@ -304,7 +305,7 @@ describe('createWorldRunner', () => {
       }
     }
 
-    expect(() => runner(settings(), checkpoint)).toThrow('cancelled');
+    expect(() => runWorld(settings(), checkpoint)).toThrow('cancelled');
     expect(log).toEqual(['base', 'pre-drainage']);
   });
 });

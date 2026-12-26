@@ -22,6 +22,7 @@ export type DrainageFields = {
   readonly poolDepth: Float32Array;
   readonly slope: Float32Array;
   readonly basinId: Int32Array;
+  readonly terminalKind: Uint8Array;
 };
 
 export type ClimateFields = {
@@ -88,6 +89,17 @@ export type WorldStages = {
     settings: WorldSettings,
     checkpoint: Checkpoint,
   ) => BiomeFields;
+};
+
+type WorldRunner = {
+  readonly prepareRelief: (
+    settings: WorldSettings,
+    checkpoint: Checkpoint,
+  ) => BaseTerrain;
+  readonly runWorld: (
+    settings: WorldSettings,
+    checkpoint: Checkpoint,
+  ) => ExplorerWorld;
 };
 
 const productionMapSizes = [64, 128, 256, 512, 1024, 2048] as const;
@@ -187,27 +199,47 @@ function assembleDisplayClimate(
   return { temperature, rainfall, maximumLandRain };
 }
 
-export function createWorldRunner(
-  stages: WorldStages,
-): (settings: WorldSettings, checkpoint: Checkpoint) => ExplorerWorld {
-  return (settings, checkpoint) => {
-    const normalized = normalizeWorldSettings(settings);
-    checkpoint();
-    const base = stages.buildBase(normalized, checkpoint);
+export function createWorldRunner(stages: WorldStages): WorldRunner {
+  let cachedRelief: { key: string; terrain: BaseTerrain } | undefined;
+
+  function prepareRelief(
+    settings: WorldSettings,
+    checkpoint: Checkpoint,
+  ): BaseTerrain {
+    const { seed, width, height, seaLevel } = settings;
+    const key = JSON.stringify([
+      climateModelVersion,
+      seed,
+      width,
+      height,
+      seaLevel,
+    ]);
+    if (cachedRelief?.key === key) {
+      return cachedRelief.terrain;
+    }
+
+    cachedRelief = undefined;
+    const base = stages.buildBase(settings, checkpoint);
     checkpoint();
     const preErosionDrainage = stages.analyzeDrainage(
       base,
-      normalized,
+      settings,
       checkpoint,
     );
     checkpoint();
-    const relief = stages.erode(
-      base,
-      preErosionDrainage,
-      normalized,
-      checkpoint,
-    );
+    const relief = stages.erode(base, preErosionDrainage, settings, checkpoint);
     checkpoint();
+    cachedRelief = { key, terrain: relief };
+    return relief;
+  }
+
+  function runWorld(
+    settings: WorldSettings,
+    checkpoint: Checkpoint,
+  ): ExplorerWorld {
+    const normalized = normalizeWorldSettings(settings);
+    checkpoint();
+    const relief = prepareRelief(normalized, checkpoint);
     const finalDrainage = stages.analyzeDrainage(
       relief,
       normalized,
@@ -235,11 +267,14 @@ export function createWorldRunner(
     return {
       width: normalized.width,
       height: normalized.height,
-      elevation: relief.elevation,
+      // The worker transfers the result; keep the cached terrain attached.
+      elevation: relief.elevation.slice(),
       ...assembleDisplayClimate(climate, water.waterMask),
       waterMask: water.waterMask,
       biomeIds: biomes.biomeIds,
       passes: normalized.passes,
     };
-  };
+  }
+
+  return { prepareRelief, runWorld };
 }

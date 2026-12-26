@@ -1,8 +1,8 @@
 # Yet another climate simulator
 
-This app simulates rainfall over a generated terrain map. It is a toy model, not
-real climate science. React + Vite + TypeScript, run with npm. Use Node 24 at
-least version 24.15 (below 25). If you use nvm, run `nvm install` and `nvm use`.
+Explore a generated world through four maps: Biomes, Altitude, Temperature, and
+Rainfall. The simulator uses a simplified climate model and no real-world data.
+Use Node `>=24.15.0 <25`. If you use nvm, run `nvm install` and `nvm use`.
 
 ## Quick start
 
@@ -11,94 +11,61 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. The app starts with a random seed at map size 1024.
+Open the URL Vite prints. The app generates a world in a web worker and opens
+the Biomes map.
 
 ## Controls
 
-| Control   | Range or choices                           | Default                |
-| --------- | ------------------------------------------ | ---------------------- |
-| Map size  | Square maps from 64 to 2048 cells per side | 1024                   |
-| Sea level | Slider, 0 to 100 meters                    | 30                     |
-| Dump rate | Select, 1 to 5                             | 2                      |
-| Seed      | Whole number from 1 to 4,294,967,295       | Random draw at startup |
+| Control    | Range or choices                           | Default                |
+| ---------- | ------------------------------------------ | ---------------------- |
+| Map size   | Square maps from 64 to 2048 cells per side | 1024                   |
+| Sea level  | 0 to 100 normalized world elevation units  | 30                     |
+| Dump rate  | 1× to 5×                                   | 2×                     |
+| Pass pairs | 1 to 10                                    | 5                      |
+| Seed       | Whole number from 1 to 4,294,967,295       | Random draw at startup |
 
-Other controls:
-
-- **Regenerate** draws a new random seed and rebuilds the world.
-- **Instant** paints the finished map in one step.
-- **Real-time** reveals columns from left to right while a cloud marker tracks
-  the storm front. Switching modes restarts playback.
-- **Replay** restarts Real-time playback at column 0. It is disabled unless you
-  select Real-time mode.
-
-The seed field trims surrounding spaces, accepts digits only, and allows leading
-zeros (`042` means `42`). A valid draft applies immediately. An invalid draft
-shows an error under the controls and keeps the last valid world on screen. The
-raw text stays editable until blur. A valid draft is then canonicalized in the
-field.
+**New seed** generates another world. A valid seed applies immediately.
+Surrounding spaces and leading zeros do not change its value. An invalid seed
+shows an error and leaves the last valid world visible.
 
 ## Walkthrough
 
-This run reproduces exactly:
+1. Set **Map size** to 128 and **Seed** to `17`.
+2. Use sea level 30, dump rate 2×, and five pass pairs.
+3. Switch among **Biomes**, **Altitude**, **Temperature**, and **Rainfall**.
+4. In **Rainfall**, select **Play sweeps**. Each pair shows one west-to-east
+   sweep followed by one east-to-west sweep. If reduced motion is enabled, use
+   **Next sweep** to advance manually.
+5. Change **Pass pairs** to one. When the new world is ready, select
+   **Rainfall** to see the two-sweep result.
 
-1. Set **Map size** to 64.
-2. Type `42` into the seed field. The world rebuilds from this seed alone: one
-   seeded random stream drives both the noise field and every hidden octave
-   setting, so the same seed always gives the same terrain at a given map size.
-3. Leave sea level at 30 and dump rate at 2 (both are defaults).
-4. In **Instant** mode, the finished map paints once: white water, land shaded
-   from red toward blue by received rainfall.
-5. Switch to **Real-time**. The map first shows geography with land still dry,
-   then reveals columns left to right at a fixed cadence of one column per 10 ms
-   (about 640 ms for this 64-cell map). A cloud marker marks the leading column.
-6. Press **Replay** to run the sweep again from column 0.
+## Reading the maps
 
-## Reading colors
-
-- Water is pure white.
-- Land runs on a ramp from red (dry) to blue (wet). The scale is relative: blue
-  marks the most rain any land cell received in this run, not a fixed amount of
-  rain. Colors are not comparable between different runs or seeds.
-- If no land cell receives rain, all land shows at the dry end.
-
-The legend below the map labels Water, Dry land, and Wet land. The screen reader
-gets a text description of the map instead of colors alone.
+- **Biomes** shows the land categories present in the current world, including
+  wetlands. Open ocean and inland lakes use the same blue in all four views.
+- **Altitude** shades land from sea level to 100 in grayscale. Elevations are
+  normalized world units.
+- **Temperature** shows the mean of the two modeled seasons in °C. The legend
+  identifies the fixed color range and clipping.
+- **Rainfall** shows cumulative precipitation in model water units. The scale
+  runs from zero to the final maximum over visible land. It stays fixed during
+  playback. Compare runs using the legend values and number of pass pairs.
 
 ## What the model does
 
-Terrain: seeded simplex noise in four octaves shapes each cell height from 0 to
-100 meters. Cells at or below sea level are water. Higher cells are land.
+The `climate-v1` model starts with seeded tectonic plates and volcanism.
+Drainage guides erosion, then the model routes water again on the final terrain.
+The two seasons vary in temperature by latitude, elevation, and distance from
+the sea.
 
-Each row runs one storm sweep, left to right, starting with empty moisture at
-the ocean edge:
+Rain sweeps carry moisture along each row. They gain moisture over water and
+deliver it over land, with steeper climbs increasing delivery. Dump rate
+increases delivery when the cloud carries enough moisture. Soil moisture,
+temperature, precipitation, and drainage determine wetlands and biomes.
 
-- Over water, the cloud gains 1 unit of moisture per cell (evaporation). This
-  gain is never multiplied by dump rate.
-- Every land column costs rain: a base dry-out of 1 unit plus 1 unit for each
-  meter climbed. Descents waive only the climb term; they still pay the base
-  dry-out.
-- When carried moisture exceeds one quarter of the map width, dump rate
-  multiplies the whole loss, climb cost included.
-- Delivery is capped at what the cloud carries: a column can receive no more
-  than the storm holds, so an emptied cloud delivers nothing on later columns.
-  Each land cell records what it received once per sweep.
-
-Worked example on a 64-wide map with dump rate 2 (threshold `width / 4 = 16`). A
-storm crossing 5 water cells carries moisture 5. Climbing onto land at 40
-meters, above sea level 30, costs `1 + 10 = 11`, but only 5 exist, so delivery
-is capped at 5 and the cloud empties. The next flat column still owes its base
-dry-out of 1 yet delivers nothing. If the storm had crossed 20 water cells
-instead it carries moisture 20, over the threshold: a climb of 5 meters costs
-`(1 + 5) * 2 = 12` and delivers `min(20, 12) = 12` units to that cell.
-
-## Limits of this model
-
-- It is a toy. The rules imitate terrain-driven rainfall patterns. They are not
-  atmospheric science, and no real-world data feeds the simulation.
-- Each run simulates one sweep per row. There is no time evolution between runs
-  and no interaction between rows.
-- Colors are relative to each run's maximum. Compare maps by shape and pattern,
-  not by color across runs.
+The map spans pole to pole. Its east and west edges meet, but its north and
+south edges do not. Each sweep processes both seasons without carrying moisture
+between rows. Lakes form after rainfall and do not feed back into the same run.
 
 ## Run checks
 

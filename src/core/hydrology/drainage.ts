@@ -18,13 +18,6 @@ export type Drainage = {
 
 type IndexHeap = { readonly indices: Uint32Array; size: number };
 
-const cardinalDirections = [
-  [0, -1],
-  [-1, 0],
-  [1, 0],
-  [0, 1],
-] as const;
-
 function readAt<T>(array: ArrayLike<T>, index: number): T {
   const value = array[index];
   if (value === undefined) {
@@ -94,11 +87,21 @@ function cardinalNeighborsInto(
   result: Int32Array,
 ): number {
   let count = 0;
-  for (const [dx, dy] of cardinalDirections) {
-    const next = neighbor(index, dx, dy);
-    if (next >= 0) {
-      result[count++] = next;
-    }
+  const north = neighbor(index, 0, -1);
+  if (north >= 0) {
+    result[count++] = north;
+  }
+  const west = neighbor(index, -1, 0);
+  if (west >= 0) {
+    result[count++] = west;
+  }
+  const east = neighbor(index, 1, 0);
+  if (east >= 0) {
+    result[count++] = east;
+  }
+  const south = neighbor(index, 0, 1);
+  if (south >= 0) {
+    result[count++] = south;
   }
   return count;
 }
@@ -113,12 +116,11 @@ function findTerminals(input: DrainageInput): {
   const terminalKind = new Uint8Array(count);
   const terminalOrder = new Uint32Array(count);
   let terminalCount = 0;
-  const componentSeen = new Uint8Array(count);
   const queue = new Uint32Array(count);
   const neighbors = new Int32Array(4);
 
   for (let start = 0; start < count; start++) {
-    if (componentSeen[start] === 1) {
+    if (terminalKind[start] !== 0) {
       continue;
     }
     let head = 0;
@@ -126,7 +128,7 @@ function findTerminals(input: DrainageInput): {
     let lowest = start;
     let hasWater = false;
     queue[tail++] = start;
-    componentSeen[start] = 1;
+    terminalKind[start] = 3;
     while (head < tail) {
       const index = readAt(queue, head++);
       const height = readAt(elevation, index);
@@ -148,8 +150,8 @@ function findTerminals(input: DrainageInput): {
       );
       for (let position = 0; position < neighborCount; position++) {
         const next = readAt(neighbors, position);
-        if (componentSeen[next] === 0) {
-          componentSeen[next] = 1;
+        if (terminalKind[next] === 0) {
+          terminalKind[next] = 3;
           queue[tail++] = next;
         }
       }
@@ -157,6 +159,11 @@ function findTerminals(input: DrainageInput): {
     if (!hasWater) {
       terminalKind[lowest] = 2;
       terminalOrder[terminalCount++] = lowest;
+    }
+  }
+  for (let index = 0; index < count; index++) {
+    if (terminalKind[index] === 3) {
+      terminalKind[index] = 0;
     }
   }
   return { terminalOrder, terminalCount, terminalKind };
@@ -287,19 +294,19 @@ export function analyzeDrainage(input: DrainageInput): Drainage {
   }
 
   let nextBasinId = 0;
-  const basinSeen = new Uint8Array(count);
-  const basinQueue = new Uint32Array(count);
+  discovered.fill(0);
+  const basinQueue = heap.indices;
   // Physical basins use connected positive fill, not graph receiver/outlet identity.
   // Basin IDs follow the first row-major cell in each physical footprint.
   for (let start = 0; start < count; start++) {
-    if (readAt(poolDepth, start) <= 0 || readAt(basinSeen, start) === 1) {
+    if (readAt(poolDepth, start) <= 0 || readAt(discovered, start) === 1) {
       continue;
     }
     const spill = readAt(filled, start);
     let head = 0;
     let tail = 0;
     basinQueue[tail++] = start;
-    basinSeen[start] = 1;
+    discovered[start] = 1;
     basinId[start] = nextBasinId;
     while (head < tail) {
       const index = readAt(basinQueue, head++);
@@ -307,11 +314,11 @@ export function analyzeDrainage(input: DrainageInput): Drainage {
       for (let position = 0; position < neighborCount; position++) {
         const next = readAt(neighbors, position);
         if (
-          basinSeen[next] === 0 &&
+          discovered[next] === 0 &&
           readAt(poolDepth, next) > 0 &&
           readAt(filled, next) === spill
         ) {
-          basinSeen[next] = 1;
+          discovered[next] = 1;
           basinId[next] = nextBasinId;
           basinQueue[tail++] = next;
         }

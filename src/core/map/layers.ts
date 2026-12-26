@@ -60,7 +60,7 @@ const temperatureSegments: readonly [
   [temperatureStops[2], temperatureStops[3]],
   [temperatureStops[3], temperatureStops[4]],
 ];
-const biomeNames = [
+export const biomeNames = [
   'Water',
   'Ice',
   'Tundra',

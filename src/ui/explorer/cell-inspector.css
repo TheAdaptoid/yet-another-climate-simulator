@@ -1,0 +1,49 @@
+.cell-inspector-plot {
+  position: relative;
+  inline-size: 100%;
+}
+
+.explorer-plot-surface > .cell-inspector-plot[hidden] {
+  display: none;
+}
+
+.explorer-plot-surface > .cell-inspector-unavailable {
+  aspect-ratio: auto;
+}
+
+.cell-inspector-marker {
+  position: absolute;
+  inline-size: 0.65rem;
+  block-size: 0.65rem;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  outline: 1px solid var(--pine);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.cell-inspector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-block-start: 0.75rem;
+}
+
+.cell-inspector output {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.cell-inspector button {
+  padding-inline: 0.7rem;
+  color: var(--ink);
+  border: 1px solid var(--pine);
+  background: transparent;
+}
+
+.cell-inspector button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
